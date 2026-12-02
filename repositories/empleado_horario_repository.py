@@ -189,6 +189,41 @@ def create_asignacion(empleado_id: int, horario_id: int, fecha_desde: str, fecha
         db.close()
 
 
+def create_asignaciones_batch(empleados, horario_id, fecha_desde, fecha_hasta):
+    """Guarda el grupo completo o revierte todo si existe un conflicto."""
+    db = get_db()
+    cursor = db.cursor(dictionary=True)
+    try:
+        db.start_transaction()
+        empleados = sorted(empleados, key=lambda e: e["id"])
+        for empleado in empleados:
+            cursor.execute("SELECT id FROM empleados WHERE id = %s FOR UPDATE", (empleado["id"],))
+            if not cursor.fetchone():
+                raise ValueError("Uno de los empleados ya no existe. Actualice el listado.")
+        conflictos = []
+        for empleado in empleados:
+            if _overlap_exists(cursor, empleado["id"], fecha_desde, fecha_hasta):
+                conflictos.append(f"{empleado.get('apellido', '')} {empleado.get('nombre', '')}".strip())
+        if conflictos:
+            raise ValueError("No se guardó ninguna asignación. Hay horarios superpuestos para: " + ", ".join(conflictos))
+        ids = []
+        for empleado in empleados:
+            cursor.execute(
+                "INSERT INTO empleado_horarios (empresa_id, empleado_id, horario_id, fecha_desde, fecha_hasta) "
+                "VALUES (%s,%s,%s,%s,%s)",
+                (empleado["empresa_id"], empleado["id"], horario_id, fecha_desde, fecha_hasta),
+            )
+            ids.append(cursor.lastrowid)
+        db.commit()
+        return ids
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        cursor.close()
+        db.close()
+
+
 def update_asignacion(
     asignacion_id: int,
     empleado_id: int,

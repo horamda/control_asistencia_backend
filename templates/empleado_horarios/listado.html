@@ -7,7 +7,7 @@
       <div class="section-kicker">Planificacion</div>
       <h2>Asignaciones de horarios por empleado</h2>
       <p class="module-intro">
-        Seleccione un empleado para gestionar su vigencia de horarios y mantener el historial.
+        Seleccione varias personas para asignarles el mismo horario y vigencia, o gestione sus asignaciones individuales.
       </p>
     </div>
   </div>
@@ -17,10 +17,48 @@
   </div>
 
   {% if empleados %}
+    {% if errors %}
+    <div class="errors" role="alert"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    <form method="post" id="asignacion-grupal">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <section class="panel">
+        <h3>Asignar horario a varias personas</h3>
+        <div class="form-grid">
+          <div class="row span-2">
+            <label for="horario-grupal">Plantilla de horario</label>
+            <select id="horario-grupal" name="horario_id" required>
+              <option value="">Seleccione un horario</option>
+              {% for h in horarios %}
+              <option value="{{ h.id }}" {% if data.get('horario_id', '')|string == h.id|string %}selected{% endif %}>{{ h.nombre }} ({{ h.empresa_nombre or ('Empresa ' ~ h.empresa_id) }} / {{ h.sucursal_nombre or 'Global' }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="row">
+            <label for="desde-grupal">Fecha desde</label>
+            <input id="desde-grupal" name="fecha_desde" type="date" value="{{ data.get('fecha_desde', '') }}" required>
+          </div>
+          <div class="row">
+            <label for="hasta-grupal">Fecha hasta (opcional)</label>
+            <input id="hasta-grupal" name="fecha_hasta" type="date" value="{{ data.get('fecha_hasta', '') }}">
+          </div>
+        </div>
+        <p>La fecha hasta puede quedar vacía. Si hay superposiciones o una persona no corresponde a la empresa o sucursal del horario, no se guardará ninguna asignación.</p>
+        <div class="actions">
+          <span id="cantidad-seleccionada" aria-live="polite">{{ selected|length }} personas seleccionadas</span>
+          <button type="submit" class="btn">Asignar a seleccionados</button>
+        </div>
+      </section>
+      <div class="row">
+        <label for="buscar-empleado">Buscar por nombre o empresa</label>
+        <input id="buscar-empleado" type="search" placeholder="Escriba para filtrar personas">
+      </div>
+      <label><input type="checkbox" id="seleccionar-visibles"> Seleccionar todas las personas visibles</label>
     <div class="table-responsive table-cards">
       <table>
         <thead>
           <tr>
+            <th>Seleccionar</th>
             <th>Empleado</th>
             <th>Empresa</th>
             <th>Estado</th>
@@ -29,7 +67,8 @@
         </thead>
         <tbody>
           {% for e in empleados %}
-          <tr>
+          <tr data-empleado-row>
+            <td data-label="Seleccionar"><input type="checkbox" name="empleado_ids" value="{{ e.id }}" aria-label="Seleccionar a {{ e.apellido }} {{ e.nombre }}" {% if e.id in selected %}checked{% endif %}></td>
             <td data-label="Empleado">{{ e.apellido }} {{ e.nombre }}</td>
             <td data-label="Empresa">{{ e.empresa_nombre or "-" }}</td>
             <td data-label="Estado">
@@ -47,6 +86,8 @@
         </tbody>
       </table>
     </div>
+    </form>
+    <script src="{{ url_for('static', filename='js/empleado_horarios_batch.js') }}" defer></script>
   {% else %}
     <div class="empty-state">No hay empleados disponibles para asignar horarios.</div>
   {% endif %}

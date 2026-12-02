@@ -1,9 +1,10 @@
 ﻿import datetime
 
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 from repositories.empleado_horario_repository import (
     create_asignacion,
+    create_asignaciones_batch,
     delete_asignacion,
     get_actual_by_empleado,
     get_asignacion_by_id,
@@ -91,11 +92,46 @@ def _render_form(empleado, horarios, actual, historial, data, errors=None, mode=
     )
 
 
-@empleado_horarios_bp.route("/")
+@empleado_horarios_bp.route("/", methods=["GET", "POST"])
 @role_required("admin", "rrhh")
 def listado():
     empleados = get_all(include_inactive=True)
-    return render_template("empleado_horarios/listado.html", empleados=empleados)
+    horarios = get_horarios(include_inactive=True)
+    errors, selected, data = [], set(), {}
+    if request.method == "POST":
+        data = request.form.to_dict()
+        raw_ids = request.form.getlist("empleado_ids")
+        if not raw_ids or any(not value.isdigit() for value in raw_ids):
+            errors.append("Seleccione al menos una persona válida.")
+        selected = {int(value) for value in raw_ids if value.isdigit()}
+        elegidos = [e for e in empleados if e["id"] in selected]
+        if len(elegidos) != len(selected):
+            errors.append("La selección contiene empleados que ya no están disponibles.")
+        fecha_desde = (data.get("fecha_desde") or "").strip()
+        fecha_hasta = (data.get("fecha_hasta") or "").strip() or None
+        field_errors, horario_id = _validate_fields(
+            (data.get("horario_id") or "").strip(), fecha_desde, fecha_hasta,
+        )
+        errors.extend(field_errors)
+        horario = next((h for h in horarios if h["id"] == horario_id), None)
+        for empleado in elegidos:
+            error = _validate_horario_scope(empleado, horario)
+            if error:
+                errors.append(f"{empleado.get('apellido', '')} {empleado.get('nombre', '')}: {error}")
+        if not errors:
+            try:
+                ids = create_asignaciones_batch(elegidos, horario_id, fecha_desde, fecha_hasta)
+            except ValueError as exc:
+                errors.append(str(exc))
+            else:
+                for asignacion_id in ids:
+                    log_audit(session, "assign", "empleado_horarios", asignacion_id)
+                flash(f"Horario asignado a {len(ids)} personas.", "success")
+                return redirect(url_for("empleado_horarios.listado"))
+    return render_template(
+        "empleado_horarios/listado.html", empleados=empleados, horarios=horarios,
+        errors=errors, selected=selected, data=data,
+    ), (400 if errors else 200)
 
 
 @empleado_horarios_bp.route("/<int:empleado_id>", methods=["GET", "POST"])
