@@ -1,6 +1,35 @@
 from extensions import get_db
 
 
+def get_actuales_by_empleados(empleado_ids):
+    empleado_ids = sorted(set(empleado_ids))
+    if not empleado_ids:
+        return {}
+    db = get_db()
+    cursor = db.cursor(dictionary=True)
+    try:
+        placeholders = ",".join(["%s"] * len(empleado_ids))
+        cursor.execute(
+            f"""
+            SELECT eh.empleado_id, h.nombre AS horario_nombre
+            FROM empleado_horarios eh
+            JOIN horarios h ON h.id = eh.horario_id
+            WHERE eh.empleado_id IN ({placeholders})
+              AND eh.fecha_desde <= CURDATE()
+              AND (eh.fecha_hasta IS NULL OR eh.fecha_hasta >= CURDATE())
+            ORDER BY eh.fecha_desde DESC, eh.id DESC
+            """,
+            tuple(empleado_ids),
+        )
+        actuales = {}
+        for row in cursor.fetchall():
+            actuales.setdefault(row["empleado_id"], row)
+        return actuales
+    finally:
+        cursor.close()
+        db.close()
+
+
 def get_actual_by_empleado(empleado_id: int):
     db = get_db()
     cursor = db.cursor(dictionary=True)

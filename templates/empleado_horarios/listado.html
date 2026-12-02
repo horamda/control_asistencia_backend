@@ -61,6 +61,7 @@
             <th>Seleccionar</th>
             <th>Empleado</th>
             <th>Empresa</th>
+            <th>Horario actual</th>
             <th>Estado</th>
             <th>Accion</th>
           </tr>
@@ -71,6 +72,7 @@
             <td data-label="Seleccionar"><input type="checkbox" name="empleado_ids" value="{{ e.id }}" aria-label="Seleccionar a {{ e.apellido }} {{ e.nombre }}" {% if e.id in selected %}checked{% endif %}></td>
             <td data-label="Empleado">{{ e.apellido }} {{ e.nombre }}</td>
             <td data-label="Empresa">{{ e.empresa_nombre or "-" }}</td>
+            <td data-label="Horario actual">{{ horarios_actuales[e.id].horario_nombre if e.id in horarios_actuales else "Sin horario asignado" }}</td>
             <td data-label="Estado">
               {% if e.activo %}
                 <span class="badge activo">Activo</span>

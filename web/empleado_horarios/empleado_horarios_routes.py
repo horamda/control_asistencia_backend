@@ -7,6 +7,7 @@ from repositories.empleado_horario_repository import (
     create_asignaciones_batch,
     delete_asignacion,
     get_actual_by_empleado,
+    get_actuales_by_empleados,
     get_asignacion_by_id,
     get_historial,
     update_asignacion,
@@ -131,6 +132,7 @@ def listado():
     return render_template(
         "empleado_horarios/listado.html", empleados=empleados, horarios=horarios,
         errors=errors, selected=selected, data=data,
+        horarios_actuales=get_actuales_by_empleados(e["id"] for e in empleados),
     ), (400 if errors else 200)
 
 

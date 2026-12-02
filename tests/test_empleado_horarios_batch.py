@@ -21,6 +21,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(auth, 'has_role', lambda *args: True)
     empleados = [dict(id=i, nombre=f'Persona {i}', apellido='Prueba', empresa_id=1, sucursal_id=2, activo=1) for i in (1, 2)]
     monkeypatch.setattr(routes, 'get_all', lambda **kw: empleados)
+    monkeypatch.setattr(routes, 'get_actuales_by_empleados', lambda ids: {1: {'horario_nombre': 'Turno mañana'}})
     monkeypatch.setattr(routes, 'get_horarios', lambda **kw: [dict(id=3, nombre='Mañana', empresa_id=1, sucursal_id=2)])
     save = Mock(return_value=[10, 11])
     monkeypatch.setattr(routes, 'create_asignaciones_batch', save)
@@ -35,6 +36,16 @@ def post(client, ids=('1', '2'), **changes):
     data = dict(horario_id='3', fecha_desde='2026-12-02', fecha_hasta='')
     data.update(changes)
     return client.post('/empleado-horarios/', data=MultiDict(list(data.items()) + [('empleado_ids', i) for i in ids]))
+
+
+def test_list_shows_current_schedule_and_unassigned(setup):
+    client, _, _ = setup
+    response = client.get('/empleado-horarios/')
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert '<th>Horario actual</th>' in html
+    assert 'Turno mañana' in html
+    assert 'Sin horario asignado' in html
 
 
 def test_group_success_deduplicates_and_redirects(setup):
