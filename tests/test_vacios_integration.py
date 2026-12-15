@@ -289,3 +289,14 @@ def test_panel_operates_for_assigned_employee_and_audits_actor(database, monkeyp
 def test_invalid_quantities(value):
     with pytest.raises(service.VaciosError):
         service.integer(value, 'Cantidad')
+
+
+@pytest.mark.parametrize('sector,puesto,expected', [
+    ('ALMACEN', 'OPERARIO INTERNO (PICKEROS)', True),
+    (' Almacén ', 'Operario interno', True),
+    ('ALMACEN', 'JEFE DE ALMACEN', False),
+    ('OPERACIONES', 'OPERARIO INTERNO (PICKEROS)', False),
+    (None, None, False),
+])
+def test_default_warehouse_team(sector, puesto, expected):
+    assert web.default_warehouse_employee({'sector_nombre': sector, 'puesto_nombre': puesto}) is expected

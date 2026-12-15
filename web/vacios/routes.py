@@ -1,5 +1,6 @@
 from datetime import timedelta
 from uuid import uuid4
+import unicodedata
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from mysql.connector import IntegrityError
@@ -11,6 +12,14 @@ from web.auth.decorators import permission_required
 from web.carga.carga_routes import scope
 
 vacios_web_bp = Blueprint('vacios_web', __name__, url_prefix='/clasificacion-vacios')
+
+
+def default_warehouse_employee(employee):
+    def normalized(value):
+        return ' '.join(''.join(char for char in unicodedata.normalize('NFKD', value or '')
+                               if not unicodedata.combining(char)).casefold().split())
+    return (normalized(employee.get('sector_nombre')) == 'almacen'
+            and normalized(employee.get('puesto_nombre')).split(' (')[0] == 'operario interno')
 
 
 @vacios_web_bp.before_request
@@ -65,8 +74,14 @@ def plan():
         return redirect(url_for('vacios_web.index', empresa_id=empresa_id))
     with repo.transaction(read_only=True) as c:
         branches = repo.all_rows(c, 'SELECT id, nombre FROM sucursales WHERE empresa_id=%s AND activa=1 ORDER BY nombre', (empresa_id,))
-        employees = repo.all_rows(c, '''SELECT e.id, e.nombre, e.apellido, e.sucursal_id, s.nombre sucursal_nombre
-            FROM empleados e JOIN sucursales s ON s.id=e.sucursal_id WHERE e.empresa_id=%s AND e.activo=1 ORDER BY e.apellido, e.nombre''', (empresa_id,))
+        employees = repo.all_rows(c, '''SELECT e.id, e.nombre, e.apellido, e.sucursal_id, s.nombre sucursal_nombre,
+            se.nombre sector_nombre, p.nombre puesto_nombre
+            FROM empleados e JOIN sucursales s ON s.id=e.sucursal_id
+            LEFT JOIN sectores se ON se.id=e.sector_id AND se.empresa_id=e.empresa_id
+            LEFT JOIN puestos p ON p.id=e.puesto_id AND p.empresa_id=e.empresa_id
+            WHERE e.empresa_id=%s AND e.activo=1 ORDER BY e.apellido, e.nombre''', (empresa_id,))
+    for employee in employees:
+        employee['predeterminado'] = default_warehouse_employee(employee)
     return render_template('vacios/plan.html', empresa_id=empresa_id, branches=branches, employees=employees, today=service.now_local().date())
 
 
@@ -111,7 +126,9 @@ def reasons():
     empresa_id, _ = scope()
     with repo.transaction(read_only=True) as c:
         rows = repo.all_rows(c, 'SELECT * FROM cv_motivos WHERE empresa_id=%s ORDER BY nombre', (empresa_id,))
-    return render_template('vacios/reasons.html', empresa_id=empresa_id, rows=rows)
+    selected_id = request.args.get('motivo_id', type=int)
+    selected = next((row for row in rows if row['id'] == selected_id), None) if selected_id else (rows[0] if rows else None)
+    return render_template('vacios/reasons.html', empresa_id=empresa_id, rows=rows, selected=selected)
 
 
 @vacios_web_bp.post('/motivos')
@@ -133,7 +150,8 @@ def edit_reason(reason_id):
     data = request.form.to_dict()
     data['id'] = reason_id
     service.save_reason(empresa_id, data)
-    return redirect(url_for('vacios_web.reasons', empresa_id=empresa_id))
+    flash('Motivo actualizado.', 'success')
+    return redirect(url_for('vacios_web.reasons', empresa_id=empresa_id, motivo_id=reason_id))
 
 
 @vacios_web_bp.get('/fotos/<int:photo_id>')
