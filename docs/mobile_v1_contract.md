@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.56.0
+Version de contrato: 1.57.0
+
+- **Tipo de envases informado por el operario (1.57.0):** el supervisor solo asigna pallets totales. Cada asignación comienza con `tipo:null`; `POST /vacios/asignaciones/{id}/iniciar` requiere `tipo_envases` (`propios`, `competencia`, `mixtos`). Puede confirmarse/corregirse al finalizar. Requiere migración `20261215_02_vacios_tipo_operario`. Ver [contrato FichaYA](vacios_mobile.md).
 
 - **Clasificación de vacíos (1.56.0):** asignaciones del supervisor, cronómetro persistente, pausas con motivos, cierre de cantidades reales y reportes con fotos obligatorias para faltantes. Nueva API `/api/v1/mobile/vacios`. Ver [contrato e integración FichaYA](vacios_mobile.md). Requiere migración del backend antes de habilitar el acceso en Flutter.
 

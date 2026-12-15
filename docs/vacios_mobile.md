@@ -1,19 +1,22 @@
-# Clasificación de envases vacíos — contrato FichaYA 1.56.0
+# Clasificación de envases vacíos — contrato FichaYA 1.57.0
 
 ## Despliegue y alcance
 
 Backend: ejecutar `python scripts/migrate_20261215_01_clasificacion_vacios.py` antes de publicar.
+Para actualizar instalaciones existentes, ejecutar además `python scripts/migrate_20261215_02_vacios_tipo_operario.py`: agrega el tipo a la asignación y permite planes sin tipo. Conserva el tipo histórico de tareas ya iniciadas; las pendientes quedan sin tipo. Es repetible.
 Es aditiva y repetible; crea tablas `cv_*` y cuatro motivos por empresa existente. Incluir estas tablas (también fotos) en backups. Empresas nuevas: crear motivos desde administración o repetir la migración.
 
 Panel: `/clasificacion-vacios/`. Permisos del módulo `clasificacion_vacios`: `ver`, `crear` (planes/motivos), `editar` (motivos y operación del trabajo desde el panel), `aprobar` (producción/faltantes). Admin y supervisores sin una matriz explícita tienen acceso por defecto. Para usuarios con permisos explícitos, habilitar el módulo desde Usuarios.
 
-El supervisor crea planes por fecha/sucursal/tipo, indica pallets disponibles y reparte entre empleados activos de esa sucursal. Por defecto, la pantalla muestra al personal de Almacén con puesto Operario interno. La planificación no identifica camión, cliente ni faltantes: esos datos y las fotos/observaciones los registra el operario desde Flutter, en los reportes de su asignación. La cantidad no distribuida se muestra como saldo; en esta versión los planes/asignaciones creados no se editan ni reasignan. Sin carga manual de horarios, corrección de tiempos, exportación ni funcionamiento sin conexión en esta versión.
+El supervisor crea planes por fecha/sucursal, indica pallets totales disponibles y reparte entre empleados activos de esa sucursal. Por defecto, la pantalla muestra al personal de Almacén con puesto Operario interno. La planificación no define tipo de envases, camión, cliente ni faltantes. El operario informa el tipo en su asignación y el origen/faltantes/fotos/observaciones en sus reportes desde Flutter. La cantidad no distribuida se muestra como saldo; en esta versión los planes/asignaciones creados no se editan ni reasignan. Sin carga manual de horarios, corrección de tiempos, exportación ni funcionamiento sin conexión en esta versión.
 
 Flutter debe agregar el acceso **Clasificar vacíos**. Esta entrega implementa backend y panel; no modifica Flutter. La app realiza las acciones con la identidad del empleado autenticado, nunca carga trabajo por otra persona. El panel permite planificar, iniciar, pausar, reanudar, finalizar y revisar; no permite crear reportes ni cargar sus evidencias. Los reportes de faltantes, fotos, observaciones y procedencia se cargan exclusivamente desde la app. La operación administrativa del tiempo actúa sobre el empleado asignado y registra por separado el usuario del panel en auditoría. Las aclaraciones del cierre o de una pausa no son reportes de evidencia.
 
-Unidad fija: litro retornable, **50 cajones por pallet**. No se asume cantidad de envases por cajón. Propios/competencia/mixtos se registran en bloques separados cuando se necesita medir sus tiempos por separado.
+Unidad fija: litro retornable, **50 cajones por pallet**. No se asume cantidad de envases por cajón. El tipo pertenece a cada asignación: dos operarios del mismo plan pueden informar tipos diferentes. Si una asignación mezcla propios y competencia, informar `mixtos`; su tiempo no se reparte entre tipos en esta versión.
 
 **Las asignaciones se crean exclusivamente desde el panel administrativo.** Mobile solo consulta y ejecuta el trabajo asignado; no existe un endpoint mobile para crear planes, repartir pallets o asignar personas.
+
+La fecha del trabajo puede ser hoy o una fecha futura (por ejemplo, planificación del día siguiente). El mismo operario puede tener varias asignaciones el mismo día, provenientes de distintos planes/repartos. Cada alta genera un `id` independiente, con sus pallets, tipo informado, cronómetro, pausas, reportes y revisión. Flutter debe identificar y mostrar cada registro por `id`, sin agrupar ni sobrescribir por empleado/fecha. Se ejecutan de a una: no se permite iniciar otra mientras haya una activa o pausada. No se inicia una asignación antes de su fecha de trabajo.
 
 ## Convenciones
 
@@ -92,6 +95,7 @@ Respuesta: `{items:[...], total:12, page:1, per_page:30, activa_id:42, fecha_ser
 ```
 
 Campos adicionales pueden incorporarse; ignorar los desconocidos. Valores de productividad null significan aún no calculables, no cero.
+El campo `tipo` es null en asignaciones nuevas hasta que el operario lo informa. Mostrar “Tipo pendiente de informar”, nunca sustituir null por propios. El ejemplo anterior corresponde a una tarea ya iniciada.
 
 ## 3. Máquina de estados y cronómetro
 
@@ -114,8 +118,10 @@ Todas las acciones siguientes responden HTTP 200:
 `POST /asignaciones/{id}/iniciar`, JSON:
 
 ```json
-{"envio_id":"94869ccf-f126-41e8-9087-b533295bf967","revision":0}
+{"envio_id":"94869ccf-f126-41e8-9087-b533295bf967","revision":0,"tipo_envases":"propios"}
 ```
+
+`tipo_envases` es obligatorio: `propios`, `competencia` o `mixtos`. Lo selecciona el operario, sin valor preseleccionado tomado del plan. Se guarda en `asignacion.tipo`. No confundir con `tipo` del reporte (`faltante`/`observacion`).
 
 ### Pausar
 
@@ -136,10 +142,10 @@ Pedir motivo antes de confirmar. `observacion` hasta 2.000 caracteres; obligator
 `POST /asignaciones/{id}/finalizar`, JSON:
 
 ```json
-{"envio_id":"20aa3d41-4331-4d88-b18d-043176360aee","revision":3,"pallets_completos":8,"cajones_adicionales":25,"observacion":"Quedó material pendiente por atención de puerta"}
+{"envio_id":"20aa3d41-4331-4d88-b18d-043176360aee","revision":3,"tipo_envases":"mixtos","pallets_completos":8,"cajones_adicionales":25,"observacion":"Quedó material pendiente por atención de puerta"}
 ```
 
-Pallets: entero 0..1.000.000; cajones adicionales: 0..49. Resultado del ejemplo: 425 cajones, 8,5 pallets. Exigir observación si el resultado difiere del objetivo, tanto por defecto como por exceso. Cero producción es válido con explicación. No descontar faltantes de la cantidad clasificada automáticamente. Cierre queda finalizada, pendiente de aprobación administrativa.
+Pallets: entero 0..1.000.000; cajones adicionales: 0..49. Resultado del ejemplo: 425 cajones, 8,5 pallets. `tipo_envases` permite confirmar o corregir el tipo real; si se omite se conserva el informado al iniciar. Si la tarea fue iniciada desde el panel y aún no tiene tipo, el operario debe informarlo al cerrar por mobile. El panel no puede asignar ni modificar el tipo. Exigir observación si el resultado difiere del objetivo, tanto por defecto como por exceso. Cero producción es válido con explicación. No descontar faltantes de la cantidad clasificada automáticamente. Cierre queda finalizada, pendiente de aprobación administrativa.
 
 ## 4. Faltantes, observaciones y fotografías
 

@@ -17,7 +17,7 @@
 
 </section>
 {% endif %}
-<section class="cv-card"><h2>{{ task.empleado_nombre }} · {{ task.fecha }}</h2><p>{{ task.tipo }} · {{ task.estado }}</p><div class="cv-grid">
+<section class="cv-card"><h2>Asignación #{{ task.id }} · {{ task.empleado_nombre }} · {{ task.fecha }}</h2><p>{{ task.tipo or 'Tipo pendiente de informar por el operario' }} · {{ task.estado }}</p><div class="cv-grid">
 <div>Asignados<span class="cv-kpi">{{ task.pallets_asignados }}</span>pallets</div><div>Realizados<span class="cv-kpi">{{ task.metricas.pallets_reales if task.metricas.pallets_reales is not none else '—' }}</span>pallets equivalentes</div><div>Tiempo total<span class="cv-kpi">{{ (task.metricas.segundos_totales/60)|round(1) }}</span>minutos</div><div>Tiempo efectivo<span class="cv-kpi">{{ (task.metricas.segundos_efectivos/60)|round(1) }}</span>minutos</div></div>
 <p>Inicio: {{ task.inicio or '—' }} · Fin: {{ task.fin or '—' }}</p><p class="cv-note">{{ task.observacion_cierre or '' }}</p>
 {% if task.estado=='finalizada' and can_web('clasificacion_vacios', 'aprobar') %}<form method="post" action="{{ url_for('vacios_web.review', task_id=task.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}"><input type="hidden" name="revision" value="{{ task.revision }}"><button class="btn">Aprobar producción y tiempos</button></form>{% endif %}</section>

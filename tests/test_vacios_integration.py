@@ -63,7 +63,7 @@ def database(monkeypatch):
 
 
 def plan(assignments=None, **overrides):
-    data = dict(fecha='2026-12-15', sucursal_id=1, tipo='propios', pallets_disponibles=20, procedencia='Viaje 10')
+    data = dict(fecha='2026-12-15', sucursal_id=1, pallets_disponibles=20, procedencia='Viaje 10')
     data.update(overrides)
     pid = service.create_plan(1, 99, data, assignments or [(10, 10), (11, 10)])
     with repo.transaction() as c:
@@ -71,7 +71,7 @@ def plan(assignments=None, **overrides):
 
 
 def payload(revision, **fields):
-    return dict(envio_id=str(uuid4()), revision=revision, **fields)
+    return dict(envio_id=str(uuid4()), revision=revision, **{'tipo_envases': 'propios', **fields})
 
 
 def photo():
@@ -83,6 +83,7 @@ def photo():
 
 def test_lifecycle_timing_partials_and_dashboard(database, monkeypatch):
     task = plan()[0]['id']
+    assert service.get_detail(task, 1)['tipo'] is None
     assert service.get_detail(task, 1)['procedencia'] == ''
     service.command(1, 10, task, 'iniciar', payload(0))
     monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8, 30))
@@ -280,6 +281,7 @@ def test_panel_operates_for_assigned_employee_and_audits_actor(database, monkeyp
     assert response.status_code == 302
     result = service.get_detail(task, 1)
     assert result['empleado_id'] == 10 and result['estado'] == 'en_curso'
+    assert result['tipo'] is None  # El panel no define tipo, aunque lo envíe el formulario.
     assert result['eventos'][-1]['actor_tipo'] == 'web'
     assert result['eventos'][-1]['actor_id'] == 99
     assert client.post(f'/clasificacion-vacios/asignaciones/{task}/operar/iniciar', data=data).status_code == 302
@@ -306,3 +308,82 @@ def test_invalid_quantities(value):
 ])
 def test_default_warehouse_team(sector, puesto, expected):
     assert web.default_warehouse_employee({'sector_nombre': sector, 'puesto_nombre': puesto}) is expected
+
+
+def test_type_is_entered_by_each_worker_not_the_plan(database):
+    tasks = plan(tipo='competencia')  # Una planificación antigua no impone tipo.
+    assert all(task['tipo'] is None for task in tasks)
+    data = payload(0)
+    data.pop('tipo_envases')
+    with pytest.raises(service.VaciosError, match='tipo_envases'):
+        service.command(1, 10, tasks[0]['id'], 'iniciar', data)
+    assert service.get_detail(tasks[0]['id'], 1)['estado'] == 'pendiente'
+    service.command(1, 10, tasks[0]['id'], 'iniciar', payload(0, tipo_envases='propios'))
+    service.command(1, 11, tasks[1]['id'], 'iniciar', payload(0, tipo_envases='competencia'))
+    assert service.get_detail(tasks[0]['id'], 1)['tipo'] == 'propios'
+    assert service.get_detail(tasks[1]['id'], 1)['tipo'] == 'competencia'
+    with pytest.raises(service.VaciosError):
+        service.command(1, 10, tasks[0]['id'], 'finalizar', payload(1, tipo_envases='inventado', pallets_completos=10, cajones_adicionales=0))
+    service.command(1, 10, tasks[0]['id'], 'finalizar', payload(1, tipo_envases='mixtos', pallets_completos=10, cajones_adicionales=0))
+    assert service.get_detail(tasks[0]['id'], 1)['tipo'] == 'mixtos'
+    groups = service.dashboard(1, '2026-12-15', '2026-12-15')[1]
+    assert {row['tipo'] for row in groups} == {'mixtos', 'competencia'}
+
+
+def test_type_migration_preserves_started_history_and_is_repeatable(database):
+    from importlib import import_module
+    migration = import_module('scripts.migrate_20261215_02_vacios_tipo_operario')
+    tasks = plan()
+    db = database()
+    c = db.cursor()
+    try:
+        c.execute('ALTER TABLE cv_tareas DROP COLUMN tipo')
+        c.execute("UPDATE cv_planes SET tipo='competencia'")
+        c.execute("ALTER TABLE cv_planes MODIFY COLUMN tipo ENUM('propios','competencia','mixtos') NOT NULL")
+        c.execute("UPDATE cv_tareas SET estado='en_curso' WHERE id=%s", (tasks[0]['id'],))
+        db.commit()
+        migration.apply(c)
+        db.commit()
+        migration.apply(c)
+        db.commit()
+    finally:
+        c.close()
+        db.close()
+    assert service.get_detail(tasks[0]['id'], 1)['tipo'] == 'competencia'
+    assert service.get_detail(tasks[1]['id'], 1)['tipo'] is None
+    assert plan()[0]['tipo'] is None
+
+
+def test_multiple_daily_assignments_have_independent_records(database, monkeypatch):
+    first = plan([(10, 3)])[0]['id']
+    second = plan([(10, 5)])[0]['id']
+    tomorrow = plan([(10, 7)], fecha='2026-12-16')[0]['id']
+    assert len({first, second, tomorrow}) == 3
+    service.command(1, 10, first, 'iniciar', payload(0))
+    service.command(1, 10, first, 'reportar', payload(1, tipo='observacion', descripcion='Primer trabajo'))
+    monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 9))
+    service.command(1, 10, first, 'finalizar', payload(2, pallets_completos=3, cajones_adicionales=0))
+    service.command(1, 10, second, 'iniciar', payload(0, tipo_envases='competencia'))
+    a, b, future = [service.get_detail(tid, 1, 10) for tid in (first, second, tomorrow)]
+    assert a['estado'] == 'finalizada' and a['cajones_reales'] == 150
+    assert len(a['reportes']) == 1
+    assert b['estado'] == 'en_curso' and b['pallets_asignados'] == 5 and b['reportes'] == []
+    assert future['estado'] == 'pendiente' and future['pallets_asignados'] == 7
+    assert future['inicio'] is None and future['reportes'] == []
+
+
+def test_planning_tomorrow_redirects_to_work_date(monkeypatch):
+    app = Flask(__name__)
+    app.secret_key = 'plan-test'
+    app.register_blueprint(web.vacios_web_bp)
+    monkeypatch.setattr(auth, 'can_access_module', lambda *args: True)
+    monkeypatch.setattr(web, 'scope', lambda: (1, []))
+    calls = []
+    monkeypatch.setattr(service, 'create_plan', lambda *args: calls.append(args) or 123)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['user_id'] = 99
+    response = client.post('/clasificacion-vacios/planificar', data={'fecha': '2026-12-16', 'cantidad_10': '5'})
+    assert response.status_code == 302
+    assert 'desde=2026-12-16' in response.location and 'hasta=2026-12-16' in response.location
+    assert calls[0][3] == [('10', '5')]

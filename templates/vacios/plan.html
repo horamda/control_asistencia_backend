@@ -2,9 +2,9 @@
 {% block vacios_content %}
 <form method="post" class="cv-card" id="cv-plan">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">
-<h2>Planificar clasificación</h2><p>Indicá cuántos pallets hay para clasificar y distribuilos entre los operarios. Cada operario identificará camión, cliente y faltantes desde FichaYA.</p>
-<div class="cv-grid"><label>Fecha<input name="fecha" type="date" value="{{ today }}" required></label><label>Sucursal<select name="sucursal_id" id="cv-branch" required>{% for s in branches %}<option value="{{ s.id }}">{{ s.nombre }}</option>{% endfor %}</select></label>
-<label>Tipo de envases<select name="tipo"><option value="propios">Propios</option><option value="competencia">Competencia</option><option value="mixtos">Mixtos</option></select></label><label>Pallets disponibles<input name="pallets_disponibles" id="cv-available" type="number" min="1" max="1000000" required></label></div>
+<h2>Planificar clasificación</h2><p>Indicá cuántos pallets hay para clasificar y distribuilos entre los operarios. Podés planificar para hoy o para otro día y crear varias asignaciones por operario en la misma fecha. Cada asignación genera un registro independiente.</p>
+<div class="cv-grid"><label>Fecha de trabajo<input name="fecha" type="date" value="{{ today }}" required></label><label>Sucursal<select name="sucursal_id" id="cv-branch" required>{% for s in branches %}<option value="{{ s.id }}">{{ s.nombre }}</option>{% endfor %}</select></label>
+<label>Pallets disponibles<input name="pallets_disponibles" id="cv-available" type="number" min="1" max="1000000" required></label></div>
 <h2>Distribuir entre operarios</h2><p class="cv-muted">Marque los operarios para repartir automáticamente o ingrese las cantidades manualmente. Los campos en cero no generan asignación.</p>
 <label>Personal a mostrar<select id="cv-team"><option value="almacen">Almacén · Operario interno (predeterminado)</option><option value="todos">Todo el personal de la sucursal</option></select></label>
 <div class="cv-actions"><button class="btn btn-secondary" type="button" id="cv-distribute">Repartir disponibles entre seleccionados</button><span id="cv-balance" aria-live="polite"></span></div>

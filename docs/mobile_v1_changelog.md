@@ -1,3 +1,10 @@
+## 1.57.0 — 2026-12-15
+
+- Clasificación: planificación administrativa sin tipo de envases; solo pallets totales y operarios.
+- El operario informa `tipo_envases` al iniciar y puede corregirlo al cerrar. La API devuelve `tipo:null` hasta que sea informado; no asumir propios.
+- Tipo guardado por asignación y utilizado en productividad. Se conserva el tipo histórico de trabajos iniciados antes de esta migración.
+- Ejecutar `scripts/migrate_20261215_02_vacios_tipo_operario.py` antes del despliegue. [Contrato](vacios_mobile.md).
+
 ## 1.56.0 — 2026-12-15
 
 - Nuevo módulo **Clasificación de vacíos**: planificación del supervisor, asignaciones individuales y dashboard administrativo por operario/tipo.

@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS cv_planes (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  empresa_id INT NOT NULL, sucursal_id INT NOT NULL, fecha DATE NOT NULL,
- tipo ENUM('propios','competencia','mixtos') NOT NULL,
+ tipo ENUM('propios','competencia','mixtos') NULL DEFAULT NULL,
  pallets_disponibles INT UNSIGNED NOT NULL,
  procedencia VARCHAR(500) NOT NULL DEFAULT '',
  creado_por INT NOT NULL, creado_at DATETIME(6) NOT NULL,
@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS cv_tareas (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  plan_id BIGINT UNSIGNED NOT NULL, empresa_id INT NOT NULL, empleado_id INT NOT NULL,
  empleado_nombre VARCHAR(255) NOT NULL, pallets_asignados INT UNSIGNED NOT NULL,
+ tipo ENUM('propios','competencia','mixtos') NULL DEFAULT NULL,
  estado ENUM('pendiente','en_curso','pausada','finalizada','aprobada') NOT NULL DEFAULT 'pendiente',
  inicio DATETIME(6) NULL, fin DATETIME(6) NULL, cajones_reales INT UNSIGNED NULL,
  observacion_cierre TEXT NULL, revision INT NOT NULL DEFAULT 0,

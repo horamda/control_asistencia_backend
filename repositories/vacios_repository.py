@@ -12,7 +12,7 @@ def tasks(c, empresa_id, empleado_id=None, desde=None, hasta=None, page=None):
     if page is not None:
         pagination = ' LIMIT %s OFFSET %s'
         args.extend([30, (page - 1) * 30])
-    return all_rows(c, '''SELECT t.*, p.fecha, p.tipo, p.sucursal_id, p.procedencia
+    return all_rows(c, '''SELECT t.*, p.fecha, p.sucursal_id, p.procedencia
         FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id WHERE ''' + ' AND '.join(where) +
         ' ORDER BY p.fecha DESC, t.id DESC' + pagination, tuple(args))
 

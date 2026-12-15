@@ -43,7 +43,7 @@ def get_detail(task_id, empresa_id, empleado_id=None):
         if not task:
             raise VaciosError('Asignación no encontrada.', 404)
         plan = repo.one(c, 'SELECT * FROM cv_planes WHERE id=%s', (task['plan_id'],))
-        task.update({key: plan[key] for key in ('fecha', 'tipo', 'sucursal_id', 'procedencia')})
+        task.update({key: plan[key] for key in ('fecha', 'sucursal_id', 'procedencia')})
         task['pausas'] = repo.all_rows(c, 'SELECT * FROM cv_pausas WHERE tarea_id=%s ORDER BY id', (task_id,))
         task['reportes'] = repo.all_rows(c, 'SELECT * FROM cv_reportes WHERE tarea_id=%s ORDER BY id', (task_id,))
         photos = repo.all_rows(c, '''SELECT f.id, f.reporte_id FROM cv_fotos f JOIN cv_reportes r ON r.id=f.reporte_id
@@ -61,9 +61,6 @@ def create_plan(empresa_id, actor_id, data, assignments):
     fecha = date_field(data.get('fecha'))
     branch = integer(data.get('sucursal_id'), 'Sucursal', 1)
     available = integer(data.get('pallets_disponibles'), 'Pallets disponibles', 1)
-    kind = data.get('tipo')
-    if kind not in TIPOS:
-        raise VaciosError('Tipo de envases inválido.')
     # El origen y las evidencias se identifican durante la ejecución, desde mobile.
     origin = ''
     if not assignments or len(assignments) > 200:
@@ -80,7 +77,7 @@ def create_plan(empresa_id, actor_id, data, assignments):
             if not employee:
                 raise VaciosError('Todos los operarios deben estar activos y pertenecer a la sucursal.')
             employees.append((employee, qty))
-        plan_id = repo.insert(c, 'cv_planes', dict(empresa_id=empresa_id, sucursal_id=branch, fecha=fecha, tipo=kind,
+        plan_id = repo.insert(c, 'cv_planes', dict(empresa_id=empresa_id, sucursal_id=branch, fecha=fecha,
             pallets_disponibles=available, procedencia=origin, creado_por=actor_id, creado_at=now_local()))
         for employee, qty in employees:
             task_id = repo.insert(c, 'cv_tareas', dict(plan_id=plan_id, empresa_id=empresa_id, empleado_id=employee['id'],
@@ -133,7 +130,10 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
                 raise VaciosError('No puede iniciar una asignación de una fecha futura.')
             if repo.one(c, "SELECT id FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s AND estado IN ('en_curso','pausada')", (empresa_id, empleado_id)):
                 raise VaciosError('Ya tiene una clasificación activa.', 409)
-            c.execute("UPDATE cv_tareas SET estado='en_curso', inicio=%s WHERE id=%s", (now, task_id))
+            kind = data.get('tipo_envases') if web_actor_id is None else None
+            if web_actor_id is None and kind not in TIPOS:
+                raise VaciosError('Indique tipo_envases: propios, competencia o mixtos.')
+            c.execute("UPDATE cv_tareas SET estado='en_curso', inicio=%s, tipo=%s WHERE id=%s", (now, kind, task_id))
         elif action == 'pausar':
             if state != 'en_curso':
                 raise VaciosError('Solo puede pausar una tarea en curso.', 409)
@@ -152,12 +152,15 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
         elif action == 'finalizar':
             if state not in ('en_curso', 'pausada'):
                 raise VaciosError('Solo puede finalizar una tarea activa.', 409)
+            kind = data.get('tipo_envases', task.get('tipo')) if web_actor_id is None else task.get('tipo')
+            if kind not in TIPOS:
+                raise VaciosError('El operario debe informar el tipo de envases desde FichaYA antes de cerrar.')
             pallets = integer(data.get('pallets_completos'), 'Pallets completos')
             extra = integer(data.get('cajones_adicionales'), 'Cajones adicionales', 0, 49)
             actual = pallets * 50 + extra
             note = text_field(data, 'observacion', 2000, required=actual != task['pallets_asignados'] * 50)
             c.execute('UPDATE cv_pausas SET fin=%s WHERE tarea_id=%s AND fin IS NULL', (now, task_id))
-            c.execute("UPDATE cv_tareas SET estado='finalizada', fin=%s, cajones_reales=%s, observacion_cierre=%s WHERE id=%s", (now, actual, note, task_id))
+            c.execute("UPDATE cv_tareas SET estado='finalizada', fin=%s, cajones_reales=%s, observacion_cierre=%s, tipo=%s WHERE id=%s", (now, actual, note, kind, task_id))
         else:
             if state not in ('en_curso', 'pausada', 'finalizada'):
                 raise VaciosError('Puede reportar desde el inicio hasta la aprobación.', 409)

@@ -69,9 +69,10 @@ def plan():
     if request.method == 'POST':
         assignments = [(key.removeprefix('cantidad_'), value) for key, value in request.form.items()
                        if key.startswith('cantidad_') and value not in ('', '0')]
-        service.create_plan(empresa_id, session['user_id'], request.form, assignments)
-        flash('Plan y asignaciones creados.', 'success')
-        return redirect(url_for('vacios_web.index', empresa_id=empresa_id))
+        plan_id = service.create_plan(empresa_id, session['user_id'], request.form, assignments)
+        flash(f'Plan #{plan_id}: {len(assignments)} asignaciones creadas con registros individuales.', 'success')
+        return redirect(url_for('vacios_web.index', empresa_id=empresa_id,
+                                desde=request.form['fecha'], hasta=request.form['fecha']))
     with repo.transaction(read_only=True) as c:
         branches = repo.all_rows(c, 'SELECT id, nombre FROM sucursales WHERE empresa_id=%s AND activa=1 ORDER BY nombre', (empresa_id,))
         employees = repo.all_rows(c, '''SELECT e.id, e.nombre, e.apellido, e.sucursal_id, s.nombre sucursal_nombre,
