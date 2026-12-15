@@ -25,6 +25,7 @@ POR_PAGINA_MAX = 50
 
 # tipo de push -> (modulo, tipo de referencia, campo de datos con el id del registro). modulo es el filtro de la app.
 CATALOGO = {
+    "tarea_diaria": ("tareas", "tarea_diaria", "asignacion_id"),
     "fichada_ingreso_faltante": ("asistencia", None, "asistencia_id"),
     "comunicado": ("comunicados", "comunicado", "comunicado_id"),
     "adelanto": ("adelantos", "adelanto", "adelanto_id"),
@@ -57,6 +58,7 @@ _REVISION = {"justificaciones": "justificacion", "vacaciones": "vacaciones_solic
 # Acceso al registro relacionado: (SQL con id [y empresa], usa empresa, columnas de quien puede verlo).
 # Sin columnas = alcanza con que exista en la empresa (la pantalla de destino valida el resto).
 _REFERENCIAS = {
+    "tarea_diaria": ("SELECT empleado_id AS a FROM td_asignaciones WHERE id=%s AND empresa_id=%s", True, ("a",)),
     "comunicado": ("""SELECT d.empleado_id AS a FROM comunicado_destinatarios d JOIN comunicados c ON c.id = d.comunicado_id
                       WHERE d.comunicado_id = %s AND c.empresa_id = %s""", True, ("a",)),
     "adelanto": ("SELECT empleado_id AS a FROM adelantos WHERE id = %s AND empresa_id = %s", True, ("a",)),

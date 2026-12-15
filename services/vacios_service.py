@@ -6,6 +6,7 @@ from uuid import UUID
 
 from repositories import vacios_repository as repo
 from services.carga_service import CargaError, date_field, now_local, prepare_photos, text_field
+from services.actividad_operativa_service import ensure_free
 
 VaciosError = CargaError
 TIPOS = ('propios', 'competencia', 'mixtos')
@@ -128,8 +129,7 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
             plan = repo.one(c, 'SELECT fecha FROM cv_planes WHERE id=%s', (task['plan_id'],))
             if plan['fecha'] > now.date():
                 raise VaciosError('No puede iniciar una asignación de una fecha futura.')
-            if repo.one(c, "SELECT id FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s AND estado IN ('en_curso','pausada')", (empresa_id, empleado_id)):
-                raise VaciosError('Ya tiene una clasificación activa.', 409)
+            ensure_free(c, empresa_id, empleado_id)
             kind = data.get('tipo_envases') if web_actor_id is None else None
             if web_actor_id is None and kind not in TIPOS:
                 raise VaciosError('Indique tipo_envases: propios, competencia o mixtos.')

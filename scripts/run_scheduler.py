@@ -12,6 +12,7 @@ from utils.egreso_automatico_scheduler import init_egreso_automatico_scheduler, 
 from utils.reunion_scheduler import init_reunion_scheduler, shutdown_reunion_scheduler
 from utils.push_scheduler import init_push_scheduler, shutdown_push_scheduler
 from types import SimpleNamespace
+from utils.tareas_scheduler import init_tareas_scheduler, shutdown_tareas_scheduler
 
 
 def main():
@@ -37,6 +38,7 @@ def main():
         init_egreso_automatico_scheduler(app)
         init_reunion_scheduler(app)
         init_push_scheduler(app)
+        init_tareas_scheduler(app)
         started = True
         while not stop.wait(15):
             # Do not reconnect: losing the owning connection must stop this process.
@@ -52,6 +54,7 @@ def main():
             shutdown_egreso_automatico_scheduler(wait=True)
             shutdown_reunion_scheduler(wait=True)
             shutdown_push_scheduler(wait=True)
+            shutdown_tareas_scheduler(wait=True)
         cursor.close()
         db.close()
 

@@ -1,0 +1,19 @@
+{% extends 'tareas/layout.html' %}
+{% macro fields(item) %}
+<label>Nombre<input name="nombre" maxlength="120" required value="{{ item.nombre if item else '' }}"></label>
+<label>Instrucciones<textarea name="instrucciones" maxlength="4000" rows="3">{{ item.instrucciones if item else '' }}</textarea></label>
+<label>Frecuencia<select name="frecuencia">{% for val,label in [('diaria','Diaria (días marcados)'),('semanal','Semanal (un día por semana)'),('mensual','Mensual (día del mes)')] %}<option value="{{ val }}" {% if item and item.frecuencia==val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Día del mes (solo mensual)<input type="number" min="1" max="31" name="dia_mes" value="{{ item.dia_mes if item and item.dia_mes else 1 }}"></label>
+<label>Foto obligatoria al completar<select name="foto_requerida"><option value="1" {% if not item or item.foto_requerida %}selected{% endif %}>Sí</option><option value="0" {% if item and not item.foto_requerida %}selected{% endif %}>No</option></select></label>
+<label>Unidad de cantidad (opcional)<input name="unidad" maxlength="40" placeholder="Ej.: cajas, metros" value="{{ item.unidad if item else '' }}"></label>
+<label>Prioridad<select name="prioridad"><option value="normal">Normal</option><option value="alta" {% if item and item.prioridad=='alta' %}selected{% endif %}>Alta</option></select></label>
+{% if item %}<label>Estado<select name="activo"><option value="1" {% if item.activo %}selected{% endif %}>Activa</option><option value="0" {% if not item.activo %}selected{% endif %}>Inactiva</option></select></label><input type="hidden" name="revision" value="{{ item.revision }}">{% endif %}
+{% endmacro %}
+{% block tareas_content %}
+<div class="section-head"><div><h3>Catálogo de tareas</h3><p class="module-intro">Las tareas se desactivan para conservar su historial. Las mensuales usan el último día si el mes es más corto.</p></div></div>
+<div class="cv-reasons-grid">
+<section class="cv-card"><h3>Tareas</h3><div class="cv-reason-list">{% for r in rows %}<a class="cv-reason-item {{ 'is-selected' if selected and selected.id==r.id else '' }}" href="{{ url_for('tareas_web.catalog', empresa_id=empresa_id, tarea_id=r.id) }}"><strong>{{ r.nombre }}</strong><small class="cv-muted">{{ r.frecuencia }}{{ ' · día ' ~ r.dia_mes if r.dia_mes else '' }} · {{ 'Activa' if r.activo else 'Inactiva' }}</small></a>{% else %}<p>No hay tareas. Agregá la primera.</p>{% endfor %}</div></section>
+<section class="cv-card"><h3>Editar tarea</h3>{% if selected %}<form method="post" action="{{ url_for('tareas_web.edit_catalog', task_id=selected.id) }}" class="cv-form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">{{ fields(selected) }}{% if can_web('tareas_diarias','editar') %}<button class="btn">Guardar cambios</button>{% endif %}</form>{% else %}<p>Seleccioná una tarea.</p>{% endif %}</section>
+{% if can_web('tareas_diarias','crear') %}<section class="cv-card"><h3>Nueva tarea</h3><form method="post" action="{{ url_for('tareas_web.create_catalog') }}" class="cv-form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">{{ fields(none) }}<button class="btn">Crear tarea</button></form></section>{% endif %}
+</div>
+{% endblock %}

@@ -98,6 +98,7 @@ def can_access_module(user_id, module, action="ver"):
 
 
 _PATH_MODULES = [
+    ("/tareas-diarias/", "tareas_diarias"),
     ("/clasificacion-vacios/", "clasificacion_vacios"),
     ("/epp/", "epp"),
     ("/validacion-carga/", "validacion_carga"),

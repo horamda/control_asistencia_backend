@@ -130,7 +130,7 @@ def reasons():
     with repo.transaction(read_only=True) as c:
         rows = repo.all_rows(c, 'SELECT * FROM cv_motivos WHERE empresa_id=%s ORDER BY nombre', (empresa_id,))
     selected_id = request.args.get('motivo_id', type=int)
-    selected = next((row for row in rows if row['id'] == selected_id), None) if selected_id else (rows[0] if rows else None)
+    selected = None if request.args.get('nuevo') == '1' else (next((row for row in rows if row['id'] == selected_id), None) if selected_id else (rows[0] if rows else None))
     return render_template('vacios/reasons.html', empresa_id=empresa_id, rows=rows, selected=selected)
 
 

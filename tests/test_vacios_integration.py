@@ -51,6 +51,9 @@ def database(monkeypatch):
                 if statement.strip():
                     c.execute(statement)
         db.commit()
+        from scripts.migrate_20261215_03_tareas_diarias import migrate_cursor
+        migrate_cursor(c)
+        db.commit()
         monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8))
         yield connect
     finally:

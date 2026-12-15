@@ -1,24 +1,18 @@
 {% extends 'vacios/layout.html' %}
 {% block vacios_content %}
-<div class="cv-section-heading"><h2>Motivos de pausa</h2><p class="cv-muted">Seleccioná un motivo para editarlo o agregá uno nuevo. Desactivar conserva el historial.</p></div>
-<div class="cv-reasons-grid">
-<section class="cv-card"><h3>Lista de motivos <small class="cv-muted">({{ rows|length }})</small></h3><div class="cv-reason-list">
-{% for r in rows %}<a class="cv-reason-item {{ 'is-selected' if selected and selected.id == r.id else '' }}" href="{{ url_for('vacios_web.reasons', empresa_id=empresa_id, motivo_id=r.id) }}" {% if selected and selected.id == r.id %}aria-current="true"{% endif %}><strong>{{ r.nombre }}</strong><span class="cv-muted">{{ 'Activo' if r.activo else 'Inactivo' }}{{ ' · Requiere observación' if r.requiere_observacion else '' }}</span></a>{% else %}<p class="cv-muted">Todavía no hay motivos.</p>{% endfor %}
-</div></section>
-<section class="cv-card"><h3>Editar motivo</h3>
-{% if selected %}<form method="post" action="{{ url_for('vacios_web.edit_reason', reason_id=selected.id) }}" class="cv-form-stack">
+<div class="section-head"><div><h3>Motivos de pausa <small class="cv-muted">({{ rows|length }})</small></h3><p class="module-intro">Desactivar un motivo conserva su historial.</p></div>{% if can_web('clasificacion_vacios','crear') %}<a class="btn" href="{{ url_for('vacios_web.reasons', empresa_id=empresa_id, nuevo=1) }}">Nuevo motivo</a>{% endif %}</div>
+<div class="cv-list-editor">
+<section class="cv-card"><div class="table-responsive"><table><thead><tr><th>Nombre</th><th>Estado</th><th>Observación obligatoria</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr class="{{ 'cv-selected-row' if selected and selected.id==r.id else '' }}"><td>{{ r.nombre }}</td><td>{{ 'Activo' if r.activo else 'Inactivo' }}</td><td>{{ 'Sí' if r.requiere_observacion else 'No' }}</td><td><a class="btn btn-secondary btn-sm" href="{{ url_for('vacios_web.reasons', empresa_id=empresa_id, motivo_id=r.id) }}">{{ 'Editar' if can_web('clasificacion_vacios','editar') else 'Ver' }}</a></td></tr>{% else %}<tr><td colspan="4">Todavía no hay motivos.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="cv-card"><h3>{{ 'Editar motivo' if selected else 'Agregar motivo' }}</h3>
+{% if selected or can_web('clasificacion_vacios','crear') %}<form method="post" action="{{ url_for('vacios_web.edit_reason', reason_id=selected.id) if selected else url_for('vacios_web.create_reason') }}" class="cv-form-stack cv-compact-form">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">
-<label>Nombre<input name="nombre" value="{{ selected.nombre }}" maxlength="100" required></label>
-<label>Exigir observación<select name="requiere_observacion"><option value="0" {% if not selected.requiere_observacion %}selected{% endif %}>No</option><option value="1" {% if selected.requiere_observacion %}selected{% endif %}>Sí</option></select></label>
-<label>Estado<select name="activo"><option value="1" {% if selected.activo %}selected{% endif %}>Activo</option><option value="0" {% if not selected.activo %}selected{% endif %}>Inactivo</option></select></label>
-{% if can_web('clasificacion_vacios', 'editar') %}<div class="cv-actions"><button class="btn">Guardar cambios</button></div>{% endif %}
+<label>Nombre<input name="nombre" value="{{ selected.nombre if selected else '' }}" maxlength="100" required></label>
+<label>Exigir observación<select name="requiere_observacion"><option value="0" {% if not selected or not selected.requiere_observacion %}selected{% endif %}>No</option><option value="1" {% if selected and selected.requiere_observacion %}selected{% endif %}>Sí</option></select></label>
+<label>Estado<select name="activo"><option value="1" {% if not selected or selected.activo %}selected{% endif %}>Activo</option><option value="0" {% if selected and not selected.activo %}selected{% endif %}>Inactivo</option></select></label>
+{% if (selected and can_web('clasificacion_vacios','editar')) or (not selected and can_web('clasificacion_vacios','crear')) %}<div class="cv-actions"><button class="btn">{{ 'Guardar cambios' if selected else 'Crear motivo' }}</button></div>{% endif %}
 </form>{% else %}<p class="cv-muted">Seleccioná un motivo de la lista.</p>{% endif %}
 </section>
-{% if can_web('clasificacion_vacios', 'crear') %}<section class="cv-card"><h3>Agregar motivo</h3><form method="post" action="{{ url_for('vacios_web.create_reason') }}" class="cv-form-stack">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">
-<label>Nombre<input name="nombre" maxlength="100" placeholder="Nombre del nuevo motivo" required></label>
-<label>Exigir observación<select name="requiere_observacion"><option value="0">No</option><option value="1">Sí</option></select></label>
-<p class="cv-muted">El nuevo motivo se crea activo.</p><div class="cv-actions"><button class="btn">Crear motivo</button></div>
-</form></section>{% endif %}
 </div>
 {% endblock %}

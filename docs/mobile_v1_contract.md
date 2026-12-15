@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.57.0
+Version de contrato: 1.58.0
+
+- **Tareas diarias (1.58.0):** catálogo, planificador semanal administrativo, frecuencias diaria/semanal/mensual, tiempos, pausas y evidencias. API `/api/v1/mobile/tareas` y bandeja unificada con vacíos. Ver [contrato e integración Flutter](tareas_diarias_mobile.md). Flutter se implementa por separado.
 
 - **Tipo de envases informado por el operario (1.57.0):** el supervisor solo asigna pallets totales. Cada asignación comienza con `tipo:null`; `POST /vacios/asignaciones/{id}/iniciar` requiere `tipo_envases` (`propios`, `competencia`, `mixtos`). Puede confirmarse/corregirse al finalizar. Requiere migración `20261215_02_vacios_tipo_operario`. Ver [contrato FichaYA](vacios_mobile.md).
 

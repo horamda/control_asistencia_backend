@@ -512,8 +512,10 @@
                 </div>
               </div>
             {% endif %}
-            {% if can_web('clasificacion_vacios') %}
+            {% if can_web('clasificacion_vacios') or can_web('tareas_diarias') %}
               <div class="nav-label nav-section-label">Almacén</div>
+            {% endif %}
+            {% if can_web('clasificacion_vacios') %}
               <div class="nav-group" data-collapsible="1">
                 <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-vacios">
                   <span class="nav-toggle-label">
@@ -526,6 +528,12 @@
                   {% if can_web('clasificacion_vacios', 'crear') %}<a class="nav-link" href="{{ url_for('vacios_web.plan') }}">Planificar y asignar operarios</a>{% endif %}
                   <a class="nav-link" href="{{ url_for('vacios_web.reasons') }}">Motivos de pausa</a>
                 </div>
+              </div>
+            {% endif %}
+            {% if can_web('tareas_diarias') %}
+              <div class="nav-group" data-collapsible="1">
+                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-tareas-diarias"><span class="nav-toggle-label"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4M16 2v4M4 10h16m-12 5 2 2 5-4"/></svg><span class="nav-label">Tareas diarias</span></span><span class="nav-caret" aria-hidden="true"></span></button>
+                <div class="nav-submenu" id="nav-submenu-tareas-diarias"><a class="nav-link" href="{{ url_for('tareas_web.index') }}">Seguimiento y productividad</a>{% if can_web('tareas_diarias','crear') %}<a class="nav-link" href="{{ url_for('tareas_web.planner') }}">Planificador semanal</a>{% endif %}<a class="nav-link" href="{{ url_for('tareas_web.catalog') }}">Catálogo de tareas</a></div>
               </div>
             {% endif %}
           </nav>

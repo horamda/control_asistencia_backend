@@ -34,6 +34,8 @@ from scripts.migrate_20261020_01_geo_correcciones import migrate_cursor as migra
 from scripts.migrate_20261020_02_vista_reporte_marcas import migrate_cursor as migrate_marks_report_view
 from scripts.migrate_20261023_01_compromiso import migrate_cursor as migrate_engagement
 from scripts.migrate_20261115_01_ia_uso import migrate_cursor as migrate_ai_usage
+from scripts.migrate_20261215_02_vacios_tipo_operario import apply as migrate_vacios_type
+from scripts.migrate_20261215_03_tareas_diarias import migrate_cursor as migrate_daily_tasks
 
 
 def main():
@@ -261,6 +263,17 @@ def main():
         if not cursor.fetchone():
             cursor.execute('SET SESSION lock_wait_timeout=5')
             migrate_ai_usage(cursor)
+            cursor.execute('INSERT INTO app_schema_versions(version) VALUES (%s)', (version,))
+            db.commit()
+        version = '20261215_tareas_diarias'
+        cursor.execute('SELECT version FROM app_schema_versions WHERE version=%s', (version,))
+        if not cursor.fetchone():
+            sql = (Path(__file__).resolve().parents[1] / 'migrations/20261215_01_clasificacion_vacios.sql').read_text(encoding='utf-8')
+            for statement in sql.split(';'):
+                if statement.strip():
+                    cursor.execute(statement)
+            migrate_vacios_type(cursor)
+            migrate_daily_tasks(cursor)
             cursor.execute('INSERT INTO app_schema_versions(version) VALUES (%s)', (version,))
             db.commit()
     finally:

@@ -1,3 +1,10 @@
+## 1.58.0 — 2026-12-15
+
+- Tareas diarias: catálogo, planificador semanal, repetición, seguimiento y revisión administrativa; persistencia completa en ocho tablas.
+- API mobile de asignaciones, tiempos, pausas, evidencias privadas y bandeja unificada con vacíos; exclusión de actividades simultáneas entre módulos.
+- Notificaciones `tarea_diaria`. [Contrato Flutter](tareas_diarias_mobile.md); requiere migración `20261215_03_tareas_diarias`.
+- Motivos de pausa en lista compacta con un único editor lateral para alta y modificación.
+
 ## 1.57.0 — 2026-12-15
 
 - Clasificación: planificación administrativa sin tipo de envases; solo pallets totales y operarios.

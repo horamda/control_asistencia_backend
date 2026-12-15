@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}Tareas diarias{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/vacios.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tareas.css') }}">
+<section class="content-stack cv-module">
+<header class="section-head"><div><div class="section-kicker">Almacén</div><h2>Tareas diarias</h2><p class="module-intro">Planificá el trabajo, consultá tiempos y revisá las evidencias de cada empleado.</p></div></header>
+<nav class="chip-row" aria-label="Tareas diarias"><a class="chip" href="{{ url_for('tareas_web.index', empresa_id=empresa_id) }}">Seguimiento</a>{% if can_web('tareas_diarias','crear') %}<a class="chip" href="{{ url_for('tareas_web.planner', empresa_id=empresa_id) }}">Planificador semanal</a>{% endif %}<a class="chip" href="{{ url_for('tareas_web.catalog', empresa_id=empresa_id) }}">Catálogo de tareas</a></nav>
+{% block tareas_content %}{% endblock %}
+</section>
+{% endblock %}

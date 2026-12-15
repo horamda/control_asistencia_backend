@@ -145,6 +145,8 @@ Los avisos suenan con un tono propio (`android/app/src/main/res/raw/fichaya.wav`
 
 ## Contenido de cada aviso
 
+Desde 1.58.0, `tarea_diaria` informa asignaciones, cambios y revisiones de tareas. Incluye `asignacion_id`, `accion` y `ruta:/tareas/{id}`. Ver [contrato de tareas](tareas_diarias_mobile.md).
+
 Todos traen `notification` (título y texto listos para mostrar) y `data` con strings:
 
 | `data.tipo` | Cuándo | Otros campos |
