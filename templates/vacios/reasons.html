@@ -11,14 +11,14 @@
 <label>Nombre<input name="nombre" value="{{ selected.nombre }}" maxlength="100" required></label>
 <label>Exigir observación<select name="requiere_observacion"><option value="0" {% if not selected.requiere_observacion %}selected{% endif %}>No</option><option value="1" {% if selected.requiere_observacion %}selected{% endif %}>Sí</option></select></label>
 <label>Estado<select name="activo"><option value="1" {% if selected.activo %}selected{% endif %}>Activo</option><option value="0" {% if not selected.activo %}selected{% endif %}>Inactivo</option></select></label>
-{% if can_web('clasificacion_vacios', 'editar') %}<div class="cv-actions"><button>Guardar cambios</button></div>{% endif %}
+{% if can_web('clasificacion_vacios', 'editar') %}<div class="cv-actions"><button class="btn">Guardar cambios</button></div>{% endif %}
 </form>{% else %}<p class="cv-muted">Seleccioná un motivo de la lista.</p>{% endif %}
 </section>
 {% if can_web('clasificacion_vacios', 'crear') %}<section class="cv-card"><h3>Agregar motivo</h3><form method="post" action="{{ url_for('vacios_web.create_reason') }}" class="cv-form-stack">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">
 <label>Nombre<input name="nombre" maxlength="100" placeholder="Nombre del nuevo motivo" required></label>
 <label>Exigir observación<select name="requiere_observacion"><option value="0">No</option><option value="1">Sí</option></select></label>
-<p class="cv-muted">El nuevo motivo se crea activo.</p><div class="cv-actions"><button>Crear motivo</button></div>
+<p class="cv-muted">El nuevo motivo se crea activo.</p><div class="cv-actions"><button class="btn">Crear motivo</button></div>
 </form></section>{% endif %}
 </div>
 {% endblock %}

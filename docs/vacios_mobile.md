@@ -7,9 +7,9 @@ Es aditiva y repetible; crea tablas `cv_*` y cuatro motivos por empresa existent
 
 Panel: `/clasificacion-vacios/`. Permisos del módulo `clasificacion_vacios`: `ver`, `crear` (planes/motivos), `editar` (motivos y operación del trabajo desde el panel), `aprobar` (producción/faltantes). Admin y supervisores sin una matriz explícita tienen acceso por defecto. Para usuarios con permisos explícitos, habilitar el módulo desde Usuarios.
 
-El supervisor crea planes por fecha/sucursal/tipo/lote, indica pallets disponibles y reparte entre empleados activos de esa sucursal. Se permiten varios planes diarios para distintos lotes o tipos. Un lote no debe cargarse dos veces. La cantidad no distribuida se muestra como saldo; en esta versión los planes/asignaciones creados no se editan ni reasignan. Sin carga manual de horarios, corrección de tiempos, exportación ni funcionamiento sin conexión en esta versión.
+El supervisor crea planes por fecha/sucursal/tipo, indica pallets disponibles y reparte entre empleados activos de esa sucursal. Por defecto, la pantalla muestra al personal de Almacén con puesto Operario interno. La planificación no identifica camión, cliente ni faltantes: esos datos y las fotos/observaciones los registra el operario desde Flutter, en los reportes de su asignación. La cantidad no distribuida se muestra como saldo; en esta versión los planes/asignaciones creados no se editan ni reasignan. Sin carga manual de horarios, corrección de tiempos, exportación ni funcionamiento sin conexión en esta versión.
 
-Flutter debe agregar el acceso **Clasificar vacíos**. Esta entrega implementa backend y panel; no modifica Flutter. La app realiza las acciones con la identidad del empleado autenticado, nunca carga trabajo por otra persona. El panel permite planificar, iniciar, pausar, reanudar, finalizar, reportar con fotos y revisar. La operación administrativa actúa sobre el empleado asignado y registra por separado el usuario del panel en auditoría. No cambia el contrato de las rutas mobile.
+Flutter debe agregar el acceso **Clasificar vacíos**. Esta entrega implementa backend y panel; no modifica Flutter. La app realiza las acciones con la identidad del empleado autenticado, nunca carga trabajo por otra persona. El panel permite planificar, iniciar, pausar, reanudar, finalizar y revisar; no permite crear reportes ni cargar sus evidencias. Los reportes de faltantes, fotos, observaciones y procedencia se cargan exclusivamente desde la app. La operación administrativa del tiempo actúa sobre el empleado asignado y registra por separado el usuario del panel en auditoría. Las aclaraciones del cierre o de una pausa no son reportes de evidencia.
 
 Unidad fija: litro retornable, **50 cajones por pallet**. No se asume cantidad de envases por cajón. Propios/competencia/mixtos se registran en bloques separados cuando se necesita medir sus tiempos por separado.
 
@@ -74,7 +74,7 @@ Respuesta: `{items:[...], total:12, page:1, per_page:30, activa_id:42, fecha_ser
   "fecha": "2026-12-15",
   "tipo": "propios",
   "sucursal_id": 1,
-  "procedencia": "Camión 12 / viaje 550",
+  "procedencia": "",
   "pausas": [
     {"id": 9, "tarea_id": 42, "motivo_id": 1, "motivo_nombre": "Desayuno", "observacion": "", "inicio": "2026-12-15T08:30:00-03:00", "fin": null}
   ],
@@ -161,7 +161,7 @@ Para fotos, usar `multipart/form-data` con campos de texto y repetir `fotos` por
 | referencia | Viaje/remito/pallet, texto opcional, máximo 120 caracteres |
 | fotos | 1..5 para faltante; 0..5 para observación |
 
-Se permite procedencia desconocida: mostrar “Sin identificar”; no atribuir automáticamente responsabilidad al camión o cliente. La procedencia del plan orienta, pero cada reporte conserva sus propios campos. Esta versión usa referencias textuales, sin integración con catálogos de clientes/camiones.
+El operario identifica camión y/o cliente durante el trabajo, y detalla en `referencia` el viaje, remito o pallet donde detectó el faltante. Puede crear varios reportes con orígenes diferentes dentro de una misma asignación. Se permite procedencia desconocida: mostrar “Sin identificar”; no atribuir automáticamente responsabilidad al camión o cliente. El campo `procedencia` de la asignación se conserva por compatibilidad histórica, pero los planes nuevos lo dejan vacío y Flutter no debe tomarlo como origen del reporte. Esta versión usa referencias textuales, sin integración con catálogos de clientes/camiones.
 
 Ejemplo de campos multipart: `envio_id=<uuid>`, `revision=4`, `tipo=faltante`, `descripcion=Se encontraron cajones incompletos`, `cantidad=20`, `unidad=envases`, `camion=12`, `cliente=Cliente A`, `referencia=Viaje 550 / pallet 3`, `fotos=<archivo>`.
 

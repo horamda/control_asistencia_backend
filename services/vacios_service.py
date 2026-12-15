@@ -64,7 +64,8 @@ def create_plan(empresa_id, actor_id, data, assignments):
     kind = data.get('tipo')
     if kind not in TIPOS:
         raise VaciosError('Tipo de envases inválido.')
-    origin = text_field(data, 'procedencia', 500, required=False)
+    # El origen y las evidencias se identifican durante la ejecución, desde mobile.
+    origin = ''
     if not assignments or len(assignments) > 200:
         raise VaciosError('Seleccione entre 1 y 200 operarios.')
     rows = [(integer(eid, 'Operario', 1), integer(qty, 'Pallets asignados', 1)) for eid, qty in assignments]

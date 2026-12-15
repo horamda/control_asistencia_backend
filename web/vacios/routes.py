@@ -99,6 +99,8 @@ def detail(task_id):
 @permission_required('clasificacion_vacios', 'ver')
 @permission_required('clasificacion_vacios', 'editar')
 def operate(task_id, action):
+    if action == 'reportar':
+        raise service.VaciosError('Los faltantes, fotos y observaciones los registra el operario desde FichaYA.', 403)
     empresa_id, _ = scope()
     task = service.get_detail(task_id, empresa_id)
     data = request.form.to_dict()

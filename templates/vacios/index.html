@@ -2,7 +2,7 @@
 {% block vacios_content %}
 <form class="cv-card cv-grid" method="get">
   {% if empresas %}<label>Empresa<select name="empresa_id">{% for e in empresas %}<option value="{{ e.id }}" {% if e.id==empresa_id %}selected{% endif %}>{{ e.razon_social }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="empresa_id" value="{{ empresa_id }}">{% endif %}
-  <label>Desde<input type="date" name="desde" value="{{ desde }}" required></label><label>Hasta<input type="date" name="hasta" value="{{ hasta }}" required></label><div class="cv-actions"><button>Consultar</button></div>
+  <label>Desde<input type="date" name="desde" value="{{ desde }}" required></label><label>Hasta<input type="date" name="hasta" value="{{ hasta }}" required></label><div class="cv-actions"><button class="btn">Consultar</button></div>
 </form>
 <div class="cv-grid">
  <div class="cv-card">Pallets disponibles<span class="cv-kpi">{{ plans|sum(attribute='pallets_disponibles') }}</span>Según planes del período</div>
@@ -11,11 +11,11 @@
  <div class="cv-card">Cierres por revisar<span class="cv-kpi">{{ dashboard|sum(attribute='pendientes_revision') }}</span>Pendientes de aprobación</div>
 </div>
 <section class="cv-card"><h2>Productividad por operario</h2><p class="cv-muted">Productividad y cumplimiento calculados sobre tareas aprobadas. Cada tipo de envase se compara por separado. Atención de puerta es una interrupción de clasificación, no tiempo ocioso.</p>
-<div class="cv-scroll"><table><thead><tr><th>Operario / tipo</th><th>Asignados totales</th><th>Reales aprobados</th><th>Tiempo efectivo</th><th>Pausas</th><th>Pallets/h efectiva</th><th>Cumplimiento aprobado</th></tr></thead><tbody>
+<div class="cv-scroll table-responsive"><table><thead><tr><th>Operario / tipo</th><th>Asignados totales</th><th>Reales aprobados</th><th>Tiempo efectivo</th><th>Pausas</th><th>Pallets/h efectiva</th><th>Cumplimiento aprobado</th></tr></thead><tbody>
 {% for r in dashboard %}<tr><td>{{ r.nombre }}<br><small>{{ r.tipo }}</small></td><td>{{ r.asignados }}</td><td>{{ r.pallets }}</td><td>{{ (r.segundos/3600)|round(2) }} h</td><td>{{ (r.pausas/60)|round(1) }} min</td><td>{{ r.pallets_hora if r.pallets_hora is not none else '—' }}</td><td>{% if r.cumplimiento is not none %}{{ r.cumplimiento }}%<progress max="100" value="{{ r.cumplimiento }}"></progress>{% else %}—{% endif %}</td></tr>{% else %}<tr><td colspan="7">Sin asignaciones en este período.</td></tr>{% endfor %}
 </tbody></table></div></section>
-<section class="cv-card"><h2>Planes y saldo por asignar</h2><div class="cv-scroll"><table><thead><tr><th>Fecha</th><th>Tipo / origen</th><th>Disponibles</th><th>Asignados</th><th>Sin asignar</th></tr></thead><tbody>{% for p in plans %}<tr><td>{{ p.fecha }}</td><td>{{ p.tipo }}<br>{{ p.procedencia }}</td><td>{{ p.pallets_disponibles }}</td><td>{{ p.asignados }}</td><td>{{ p.pallets_disponibles-p.asignados }}</td></tr>{% else %}<tr><td colspan="5">Cree un plan para distribuir el trabajo.</td></tr>{% endfor %}</tbody></table></div></section>
-<section class="cv-card"><h2>Asignaciones y seguimiento</h2><div class="cv-scroll"><table><thead><tr><th>Fecha / operario</th><th>Tipo</th><th>Estado</th><th>Asignados / reales</th><th>Inicio / fin</th><th></th></tr></thead><tbody>
+<section class="cv-card"><h2>Planes y saldo por asignar</h2><div class="cv-scroll table-responsive"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Disponibles</th><th>Asignados</th><th>Sin asignar</th></tr></thead><tbody>{% for p in plans %}<tr><td>{{ p.fecha }}</td><td>{{ p.tipo }}</td><td>{{ p.pallets_disponibles }}</td><td>{{ p.asignados }}</td><td>{{ p.pallets_disponibles-p.asignados }}</td></tr>{% else %}<tr><td colspan="5">Cree un plan para distribuir el trabajo.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="cv-card"><h2>Asignaciones y seguimiento</h2><div class="cv-scroll table-responsive"><table><thead><tr><th>Fecha / operario</th><th>Tipo</th><th>Estado</th><th>Asignados / reales</th><th>Inicio / fin</th><th></th></tr></thead><tbody>
 {% for r in rows %}<tr><td>{{ r.fecha }}<br>{{ r.empleado_nombre }}</td><td>{{ r.tipo }}</td><td>{{ r.estado }}</td><td>{{ r.pallets_asignados }} / {{ r.metricas.pallets_reales if r.metricas.pallets_reales is not none else '—' }}</td><td>{{ r.inicio or '—' }}<br>{{ r.fin or '—' }}</td><td><a href="{{ url_for('vacios_web.detail', task_id=r.id, empresa_id=empresa_id) }}">Ver detalle</a></td></tr>{% else %}<tr><td colspan="6">Sin asignaciones.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endblock %}

@@ -83,6 +83,7 @@ def photo():
 
 def test_lifecycle_timing_partials_and_dashboard(database, monkeypatch):
     task = plan()[0]['id']
+    assert service.get_detail(task, 1)['procedencia'] == ''
     service.command(1, 10, task, 'iniciar', payload(0))
     monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8, 30))
     service.command(1, 10, task, 'pausar', payload(1, motivo_id=1))
@@ -283,6 +284,11 @@ def test_panel_operates_for_assigned_employee_and_audits_actor(database, monkeyp
     assert result['eventos'][-1]['actor_id'] == 99
     assert client.post(f'/clasificacion-vacios/asignaciones/{task}/operar/iniciar', data=data).status_code == 302
     assert len(service.get_detail(task, 1)['eventos']) == 2
+    monkeypatch.setattr(web, 'render_template', lambda *args, **kwargs: kwargs.get('message', ''))
+    response = client.post(f'/clasificacion-vacios/asignaciones/{task}/operar/reportar',
+                           data=payload(1, tipo='observacion', descripcion='Solo desde mobile'))
+    assert response.status_code == 403
+    assert service.get_detail(task, 1)['reportes'] == []
 
 
 @pytest.mark.parametrize('value', [True, -1, '1.2', None, 'abc'])
