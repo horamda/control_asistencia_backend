@@ -1,14 +1,14 @@
 {% extends 'vacios/layout.html' %}
 {% block vacios_content %}
-<form class="cv-card cv-grid" method="get">
+<form class="cv-card cv-grid dashboard-filter-form" method="get">
   {% if empresas %}<label>Empresa<select name="empresa_id">{% for e in empresas %}<option value="{{ e.id }}" {% if e.id==empresa_id %}selected{% endif %}>{{ e.razon_social }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="empresa_id" value="{{ empresa_id }}">{% endif %}
   <label>Desde<input type="date" name="desde" value="{{ desde }}" required></label><label>Hasta<input type="date" name="hasta" value="{{ hasta }}" required></label><div class="cv-actions"><button class="btn">Consultar</button></div>
 </form>
-<div class="cv-grid">
- <div class="cv-card">Pallets disponibles<span class="cv-kpi">{{ plans|sum(attribute='pallets_disponibles') }}</span>Según planes del período</div>
- <div class="cv-card">Pallets asignados<span class="cv-kpi">{{ dashboard|sum(attribute='asignados') }}</span>Objetivo distribuido</div>
- <div class="cv-card">Pallets aprobados reales<span class="cv-kpi">{{ dashboard|sum(attribute='pallets')|round(2) }}</span>Incluye cajones parciales</div>
- <div class="cv-card">Cierres por revisar<span class="cv-kpi">{{ dashboard|sum(attribute='pendientes_revision') }}</span>Pendientes de aprobación</div>
+<div class="grid-kpis">
+ <div class="kpi-card"><span class="kpi-label">Pallets disponibles</span><span class="kpi-value">{{ plans|sum(attribute='pallets_disponibles') }}</span><small class="kpi-desc">Según planes del período</small></div>
+ <div class="kpi-card"><span class="kpi-label">Pallets asignados</span><span class="kpi-value">{{ dashboard|sum(attribute='asignados') }}</span><small class="kpi-desc">Objetivo distribuido</small></div>
+ <div class="kpi-card"><span class="kpi-label">Pallets aprobados reales</span><span class="kpi-value">{{ dashboard|sum(attribute='pallets')|round(2) }}</span><small class="kpi-desc">Incluye cajones parciales</small></div>
+ <div class="kpi-card"><span class="kpi-label">Cierres por revisar</span><span class="kpi-value">{{ dashboard|sum(attribute='pendientes_revision') }}</span><small class="kpi-desc">Pendientes de aprobación</small></div>
 </div>
 <section class="cv-card"><h2>Productividad por operario</h2><p class="cv-muted">Productividad y cumplimiento calculados sobre tareas aprobadas. Cada tipo de envase se compara por separado. Atención de puerta es una interrupción de clasificación, no tiempo ocioso.</p>
 <div class="cv-scroll table-responsive"><table><thead><tr><th>Operario / tipo</th><th>Asignados totales</th><th>Reales aprobados</th><th>Tiempo efectivo</th><th>Pausas</th><th>Pallets/h efectiva</th><th>Cumplimiento aprobado</th></tr></thead><tbody>

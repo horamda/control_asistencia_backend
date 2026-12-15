@@ -1,7 +1,9 @@
 {% extends 'tareas/layout.html' %}
-{% block tareas_content %}
+{% block extra_head %}{{ super() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/almacen-catalogo.css') }}">
+{% endblock %}
+{% block tareas_content %}
 <div class="concept-page">
   <header class="concept-heading">
     <div><h3>Catálogo de tareas</h3><p>Administrá las tareas y su frecuencia. Desactivar conserva el historial.</p></div>

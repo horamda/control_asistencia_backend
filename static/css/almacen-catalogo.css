@@ -1,4 +1,17 @@
-.almacen-dialog{width:min(760px,calc(100vw - 32px));margin:auto;overflow-y:auto}
+.cv-module .concept-page{max-width:none;margin:0}
+.cv-module .concept-heading{margin:0 0 var(--space-3);gap:var(--space-3)}
+.cv-module .concept-heading h3{margin:0 0 var(--space-1)}
+.cv-module .concept-heading p{font-size:.875rem}
+.cv-module .concept-catalog{border-radius:var(--radius)}
+.cv-module .concept-toolbar{padding:12px 14px;gap:var(--space-3)}
+.cv-module .concept-toolbar label{padding:0;border:0;background:none;box-shadow:none;color:var(--text)}
+.cv-module .concept-toolbar :is(input,select){min-height:38px;padding:7px 10px}
+.cv-module .concept-table :is(th,td){padding:9px 12px}
+.cv-module .concept-table td{font-size:.875rem}
+.cv-module .concept-table th{letter-spacing:.04em}
+.cv-module .concept-table button{min-height:32px;padding:5px 10px}
+.cv-module .concept-table tr:hover td{background:var(--surface-soft)}
+.almacen-dialog{width:min(760px,calc(100vw - 32px));margin:auto;overflow-y:auto;border-radius:var(--radius)}
 .almacen-dialog-small{width:min(540px,calc(100vw - 32px))}
 .almacen-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);padding:0;margin:0;border:0;min-width:0}
 .almacen-fields>label{display:flex;flex-direction:column;gap:var(--space-1);padding:0!important;margin:0;background:none!important;border:0!important;box-shadow:none!important;min-width:0}

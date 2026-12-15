@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
 {% block title %}Clasificación de vacíos{% endblock %}
-{% block content %}
+{% block extra_head %}{{ super() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/vacios.css') }}">
+{% endblock %}
+{% block content %}
 <section class="cv-module content-stack">
   <header class="section-head"><div><div class="section-kicker">Almacén</div><h2>Clasificación de vacíos</h2><p class="module-intro">Planificación, tiempos y productividad · 50 cajones por pallet</p></div></header>
   <nav class="chip-row" aria-label="Clasificación de vacíos">

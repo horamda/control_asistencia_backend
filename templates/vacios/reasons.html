@@ -1,7 +1,9 @@
 {% extends 'vacios/layout.html' %}
-{% block vacios_content %}
+{% block extra_head %}{{ super() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/almacen-catalogo.css') }}">
+{% endblock %}
+{% block vacios_content %}
 <div class="concept-page">
   <header class="concept-heading">
     <div><h3>Motivos de pausa</h3><p>Desactivar un motivo conserva su historial.</p></div>
