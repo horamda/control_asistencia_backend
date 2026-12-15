@@ -113,7 +113,9 @@ def test_creditos_francos_y_reversiones(bh_db):
     assert [m["tipo"] for m in _libro()] == ["credito", "franco", "reversion", "franco"]  # nada se borra
 
 
-def test_vencimiento_se_registra_en_el_libro(bh_db):
+def test_vencimiento_se_registra_en_el_libro(bh_db, monkeypatch):
+    # El crédito de agosto venció; el de octubre sigue disponible en esta fecha.
+    monkeypatch.setattr(bh, "now_local", lambda: dt.datetime(2026, 10, 25, 10, 0))
     bh.guardar_acuerdo(RRHH, 10, _form(vigente_desde="2026-07-01", vence_meses="1"))
     bh.registrar(RRHH, 10, "credito", "2026-08-01", "4:00", "Inventario")
     estado = bh.detalle(RRHH, 10)["saldo"]
