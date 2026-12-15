@@ -1,0 +1,11 @@
+{% extends 'vacios/layout.html' %}
+{% block vacios_content %}
+<section class="cv-card"><h2>Motivos de pausa</h2><p>Desactive los motivos que ya no se utilizan. Las pausas anteriores conservan su descripción original.</p>
+{% for r in rows %}<form method="post" action="{{ url_for('vacios_web.edit_reason', reason_id=r.id) }}" class="cv-grid cv-card">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">
+<label>Nombre<input name="nombre" value="{{ r.nombre }}" maxlength="100" required></label>
+<label>Exigir observación<select name="requiere_observacion"><option value="0" {% if not r.requiere_observacion %}selected{% endif %}>No</option><option value="1" {% if r.requiere_observacion %}selected{% endif %}>Sí</option></select></label>
+<label>Estado<select name="activo"><option value="1" {% if r.activo %}selected{% endif %}>Activo</option><option value="0" {% if not r.activo %}selected{% endif %}>Inactivo</option></select></label>
+{% if can_web('clasificacion_vacios', 'editar') %}<div class="cv-actions"><button>Guardar</button></div>{% endif %}</form>{% endfor %}</section>
+{% if can_web('clasificacion_vacios', 'crear') %}<form method="post" class="cv-card"><h2>Agregar motivo</h2><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}"><div class="cv-grid"><label>Nombre<input name="nombre" maxlength="100" required></label><label>Exigir observación<select name="requiere_observacion"><option value="0">No</option><option value="1">Sí</option></select></label><div class="cv-actions"><button>Crear motivo</button></div></div></form>{% endif %}
+{% endblock %}

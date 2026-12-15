@@ -66,6 +66,8 @@ from web.mobile_stats.mobile_stats_routes import mobile_stats_bp
 from routes.feedback_routes import feedback_bp
 from routes.skap_routes import skap_bp
 from routes.carga_routes import carga_mobile_bp
+from routes.vacios_routes import vacios_mobile_bp
+from web.vacios.routes import vacios_web_bp
 from routes.reintegro_routes import reintegros_mobile_bp
 from web.epp.routes import web as epp_web_bp, mobile as epp_mobile_bp
 from web.reintegros.reintegro_routes import reintegros_web_bp
@@ -88,6 +90,7 @@ from utils import request_metrics
 
 # API: autentican por token, responden errores en JSON y quedan exentas de CSRF.
 API_BLUEPRINTS = (
+    vacios_mobile_bp,
     auth_bp,
     external_api_bp,
     mobile_v1_bp,
@@ -108,6 +111,8 @@ API_BLUEPRINT_NAMES = frozenset(bp.name for bp in API_BLUEPRINTS)
 
 # Orden de registro: Flask resuelve reglas duplicadas por orden de alta.
 BLUEPRINTS = (
+    vacios_mobile_bp,
+    vacios_web_bp,
     auth_bp,
     external_api_bp,
     mobile_v1_bp,
@@ -185,6 +190,8 @@ BLUEPRINTS = (
 # Módulos con carga de archivos: límite de cuerpo y de partes multipart.
 UPLOAD_MAX_BYTES = 27 * 1024 * 1024
 UPLOAD_MAX_FORM_PARTS = {
+    "vacios_web": 250,
+    "vacios_mobile": 30,
     "reintegros_web": 700,
     "reintegros_mobile": 200,
     "seguridad_web": 150,

@@ -20,6 +20,9 @@
       <a class="chip" href="{{ url_for('presencia.pantalla') }}" target="_blank" rel="noopener">Presencia en vivo ↗</a>
       <a class="chip" href="{{ url_for('web.estadisticas_asistencia', empresa_id=filtros.empresa_id or '', sucursal_id=filtros.sucursal_id or '') }}">Estadísticas completas</a>
       {% endif %}
+      {% if can_web('clasificacion_vacios') %}
+      <a class="chip" href="{{ url_for('vacios_web.index') }}">Clasificación de vacíos</a>
+      {% endif %}
       {% if can_web('validacion_carga') %}
       <a class="chip" href="{{ url_for('carga_web.index') }}">Validación de carga</a>
       {% endif %}

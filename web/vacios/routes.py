@@ -1,0 +1,143 @@
+from datetime import timedelta
+from uuid import uuid4
+
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from mysql.connector import IntegrityError
+
+from repositories import vacios_repository as repo
+from routes.vacios_routes import private_photo
+from services import vacios_service as service
+from web.auth.decorators import permission_required
+from web.carga.carga_routes import scope
+
+vacios_web_bp = Blueprint('vacios_web', __name__, url_prefix='/clasificacion-vacios')
+
+
+@vacios_web_bp.before_request
+def upload_limits():
+    request.max_content_length = 27 * 1024 * 1024
+    request.max_form_parts = 250
+
+
+@vacios_web_bp.errorhandler(413)
+def too_large(error):
+    return render_template('vacios/error.html', message='Máximo 5 fotos de 5 MiB cada una; 27 MiB por envío.'), 413
+
+
+@vacios_web_bp.errorhandler(service.VaciosError)
+def invalid(error):
+    return render_template('vacios/error.html', message=str(error)), error.status
+
+
+@vacios_web_bp.errorhandler(IntegrityError)
+def conflict(error):
+    return render_template('vacios/error.html', message='El registro ya existe o cambió. Vuelva a cargar la página.'), 409
+
+
+@vacios_web_bp.get('/')
+@permission_required('clasificacion_vacios', 'ver')
+def index():
+    empresa_id, empresas = scope()
+    today = service.now_local().date()
+    desde = service.date_field(request.args.get('desde', str(today - timedelta(days=30))))
+    hasta = service.date_field(request.args.get('hasta', str(today)))
+    if desde > hasta or (hasta - desde).days > 366:
+        raise service.VaciosError('Seleccione un período de hasta 366 días, con Desde anterior a Hasta.')
+    rows, dashboard = service.dashboard(empresa_id, desde, hasta)
+    with repo.transaction(read_only=True) as c:
+        plans = repo.all_rows(c, '''SELECT p.*, COALESCE(SUM(t.pallets_asignados),0) asignados
+            FROM cv_planes p LEFT JOIN cv_tareas t ON t.plan_id=p.id WHERE p.empresa_id=%s
+            AND p.fecha BETWEEN %s AND %s GROUP BY p.id ORDER BY p.fecha DESC, p.id DESC''', (empresa_id, desde, hasta))
+    return render_template('vacios/index.html', empresa_id=empresa_id, empresas=empresas, rows=rows,
+        dashboard=dashboard, plans=plans, desde=desde, hasta=hasta)
+
+
+@vacios_web_bp.route('/planificar', methods=['GET', 'POST'])
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'crear')
+def plan():
+    empresa_id, empresas = scope()
+    if request.method == 'POST':
+        assignments = [(key.removeprefix('cantidad_'), value) for key, value in request.form.items()
+                       if key.startswith('cantidad_') and value not in ('', '0')]
+        service.create_plan(empresa_id, session['user_id'], request.form, assignments)
+        flash('Plan y asignaciones creados.', 'success')
+        return redirect(url_for('vacios_web.index', empresa_id=empresa_id))
+    with repo.transaction(read_only=True) as c:
+        branches = repo.all_rows(c, 'SELECT id, nombre FROM sucursales WHERE empresa_id=%s AND activa=1 ORDER BY nombre', (empresa_id,))
+        employees = repo.all_rows(c, '''SELECT e.id, e.nombre, e.apellido, e.sucursal_id, s.nombre sucursal_nombre
+            FROM empleados e JOIN sucursales s ON s.id=e.sucursal_id WHERE e.empresa_id=%s AND e.activo=1 ORDER BY e.apellido, e.nombre''', (empresa_id,))
+    return render_template('vacios/plan.html', empresa_id=empresa_id, branches=branches, employees=employees, today=service.now_local().date())
+
+
+@vacios_web_bp.get('/asignaciones/<int:task_id>')
+@permission_required('clasificacion_vacios', 'ver')
+def detail(task_id):
+    empresa_id, _ = scope()
+    with repo.transaction(read_only=True) as c:
+        reasons = repo.all_rows(c, 'SELECT id, nombre, requiere_observacion FROM cv_motivos WHERE empresa_id=%s AND activo=1 ORDER BY nombre', (empresa_id,))
+    return render_template('vacios/detail.html', empresa_id=empresa_id, task=service.get_detail(task_id, empresa_id),
+        reasons=reasons, new_uuid=lambda: str(uuid4()))
+
+
+@vacios_web_bp.post('/asignaciones/<int:task_id>/operar/<action>')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'editar')
+def operate(task_id, action):
+    empresa_id, _ = scope()
+    task = service.get_detail(task_id, empresa_id)
+    data = request.form.to_dict()
+    data.pop('csrf_token', None)
+    data.pop('empresa_id', None)
+    service.command(empresa_id, task['empleado_id'], task_id, action, data,
+                    request.files.getlist('fotos'), web_actor_id=session['user_id'])
+    flash('Operación registrada.', 'success')
+    return redirect(url_for('vacios_web.detail', task_id=task_id, empresa_id=empresa_id))
+
+
+@vacios_web_bp.post('/asignaciones/<int:task_id>/revisar')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'aprobar')
+def review(task_id):
+    empresa_id, _ = scope()
+    service.review(empresa_id, session['user_id'], task_id, request.form.to_dict())
+    flash('Revisión guardada.', 'success')
+    return redirect(url_for('vacios_web.detail', task_id=task_id, empresa_id=empresa_id))
+
+
+@vacios_web_bp.get('/motivos')
+@permission_required('clasificacion_vacios', 'ver')
+def reasons():
+    empresa_id, _ = scope()
+    with repo.transaction(read_only=True) as c:
+        rows = repo.all_rows(c, 'SELECT * FROM cv_motivos WHERE empresa_id=%s ORDER BY nombre', (empresa_id,))
+    return render_template('vacios/reasons.html', empresa_id=empresa_id, rows=rows)
+
+
+@vacios_web_bp.post('/motivos')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'crear')
+def create_reason():
+    empresa_id, _ = scope()
+    data = request.form.to_dict()
+    data.pop('id', None)
+    service.save_reason(empresa_id, data)
+    return redirect(url_for('vacios_web.reasons', empresa_id=empresa_id))
+
+
+@vacios_web_bp.post('/motivos/<int:reason_id>')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'editar')
+def edit_reason(reason_id):
+    empresa_id, _ = scope()
+    data = request.form.to_dict()
+    data['id'] = reason_id
+    service.save_reason(empresa_id, data)
+    return redirect(url_for('vacios_web.reasons', empresa_id=empresa_id))
+
+
+@vacios_web_bp.get('/fotos/<int:photo_id>')
+@permission_required('clasificacion_vacios', 'ver')
+def photo(photo_id):
+    empresa_id, _ = scope()
+    return private_photo(repo.photo(photo_id, empresa_id))

@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.55.0
+Version de contrato: 1.56.0
+
+- **Clasificación de vacíos (1.56.0):** asignaciones del supervisor, cronómetro persistente, pausas con motivos, cierre de cantidades reales y reportes con fotos obligatorias para faltantes. Nueva API `/api/v1/mobile/vacios`. Ver [contrato e integración FichaYA](vacios_mobile.md). Requiere migración del backend antes de habilitar el acceso en Flutter.
 
 - **Índice de compromiso (1.55.0):** `GET /me/compromiso?anio=` con el índice del área (sector en su sucursal), de su sucursal y de su empresa, más el año anterior. Ver [compromiso](#37b-get-apiv1mobilemecompromisoanioyyyy).
 - **Aviso de ingreso sin fichar (1.54.0):** push `ingreso_pendiente` al empleado e `ingreso_equipo` a su jefe directo. Ver [push](push_mobile.md#contenido-de-cada-aviso).

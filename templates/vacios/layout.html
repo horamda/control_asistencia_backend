@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Clasificación de vacíos{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/vacios.css') }}">
+<section class="cv-module">
+  <header class="cv-header"><div><small>OPERACIONES · RETORNABLE LITRO</small><h1>Clasificación de vacíos</h1><p>Planificación, tiempos y productividad · 50 cajones por pallet</p></div></header>
+  <nav class="cv-nav">
+    <a href="{{ url_for('vacios_web.index', empresa_id=empresa_id) }}">Operación y productividad</a>
+    {% if can_web('clasificacion_vacios', 'crear') %}<a href="{{ url_for('vacios_web.plan', empresa_id=empresa_id) }}">Planificar trabajo</a>{% endif %}
+    <a href="{{ url_for('vacios_web.reasons', empresa_id=empresa_id) }}">Motivos de pausa</a>
+  </nav>
+  {% block vacios_content %}{% endblock %}
+</section>
+{% endblock %}

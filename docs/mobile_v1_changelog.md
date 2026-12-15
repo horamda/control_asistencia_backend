@@ -1,3 +1,12 @@
+## 1.56.0 — 2026-12-15
+
+- Nuevo módulo **Clasificación de vacíos**: planificación del supervisor, asignaciones individuales y dashboard administrativo por operario/tipo.
+- API `/api/v1/mobile/vacios`: configuración, bandeja paginada, detalle, iniciar/pausar/reanudar/finalizar y reportes con fotografías privadas.
+- Cronómetro persistente con horas del servidor, una tarea activa por empleado, pausas con motivos configurables y cierre en pallets + cajones (50 cajones/pallet).
+- Faltantes con foto obligatoria; observaciones con fotos opcionales. Revisión administrativa de faltantes y aprobación de producción.
+- Mutaciones con UUID de envío, control de revisión y protección contra reintentos duplicados.
+- [Contrato para implementar en FichaYA](vacios_mobile.md), con ejemplos, límites, estados y pasos de despliegue. Requiere migración `20261215_01_clasificacion_vacios`; Flutter se implementa por separado.
+
 ## 1.55.0 — 2026-10-23
 
 - **Índice de compromiso** (aditivo): `GET /api/v1/mobile/me/compromiso?anio=` devuelve el índice del área del
