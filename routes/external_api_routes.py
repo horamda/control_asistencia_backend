@@ -30,6 +30,8 @@ from services.external_api_auth_service import (
 )
 from utils.limiter import limiter
 from services.external_kpi_service import KpiBatchError, guardar_resultados_kpi
+from services.external_horas_service import consultar as consultar_horas_extras
+from services.carga_service import CargaError
 
 external_api_bp = Blueprint("external_api", __name__, url_prefix="/api/v1/external")
 
@@ -489,6 +491,34 @@ def empresas():
     rows = get_empresas_external(activa=activa)
     data = [_serialize_empresa(row) for row in rows]
     return jsonify({"data": data, "count": len(data)})
+
+
+@external_api_bp.get("/horas-extras")
+@limiter.limit("30 per minute")
+def horas_extras():
+    params = {}
+    for name in ("empresa_id", "sucursal_id", "empleado_id"):
+        value, error = _parse_optional_int(name)
+        if error:
+            return jsonify({"error": error}), 400
+        params[name] = value
+    for name, target in (("fecha_desde", "desde"), ("fecha_hasta", "hasta")):
+        value, error = _parse_optional_date(name)
+        if error or not value:
+            return jsonify({"error": error or f"{name} es requerido."}), 400
+        params[target] = value
+    if not params["empresa_id"]:
+        return jsonify({"error": "empresa_id es requerido."}), 400
+    try:
+        payload = consultar_horas_extras(**params)
+    except CargaError as exc:
+        return jsonify({"error": str(exc)}), exc.status
+    except Exception:
+        current_app.logger.exception("external_horas_extras_error")
+        return jsonify({"error": "No se pudo consultar las horas extras."}), 500
+    response = jsonify(payload)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @external_api_bp.route("/sucursales", methods=["GET"])

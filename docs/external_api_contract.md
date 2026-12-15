@@ -9,6 +9,9 @@ Prefijo: `/api/v1/external`
 Este documento fija el contrato para aplicaciones externas que necesiten consultar empresas, sucursales, empleados, justificaciones, vacaciones y reportes de asistencia.
 Fuente tecnica: `routes/external_api_routes.py`.
 
+Consulta diaria de horas trabajadas y extras de Logistica (Casa Central y Dolores):
+`GET /api/v1/external/horas-extras`. [Contrato y campos](external_horas_api.md).
+
 Desde 1.4.0 tambien admite carga incremental de resultados diarios de KPIs mediante
 `POST /api/v1/external/kpis/resultados`. Requiere habilitar escritura y obtener un
 token con `kpis:write`. Contrato y ejemplos: [Carga de KPIs](external_kpis_api.md).

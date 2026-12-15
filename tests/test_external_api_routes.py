@@ -4,6 +4,26 @@ import routes.external_api_routes as external_routes
 from werkzeug.security import generate_password_hash
 
 
+def test_external_horas_auth_validation_and_response(monkeypatch):
+    client = _build_client(monkeypatch)
+    url = "/api/v1/external/horas-extras"
+    headers = {"X-API-Key": "secret-api-key"}
+    assert client.get(url).status_code == 401
+    for query in ("", "?empresa_id=1", "?empresa_id=0&fecha_desde=2026-12-01&fecha_hasta=2026-12-02",
+                  "?empresa_id=1&fecha_desde=bad&fecha_hasta=2026-12-02",
+                  "?empresa_id=1&fecha_desde=2026-12-03&fecha_hasta=2026-12-02",
+                  "?empresa_id=1&fecha_desde=2026-01-01&fecha_hasta=2026-12-02"):
+        assert client.get(url + query, headers=headers).status_code == 400
+    calls = []
+    monkeypatch.setattr(external_routes, "consultar_horas_extras",
+                        lambda **kw: calls.append(kw) or {"data": [], "count": 0})
+    response = client.get(url + "?empresa_id=1&fecha_desde=2026-12-01&fecha_hasta=2026-12-02", headers=headers)
+    assert response.status_code == 200
+    assert response.get_json() == {"data": [], "count": 0}
+    assert response.cache_control.no_store
+    assert calls[0]["empresa_id"] == 1
+
+
 def _build_client(monkeypatch, api_key="secret-api-key"):
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("SECRET_KEY", "x" * 40)
