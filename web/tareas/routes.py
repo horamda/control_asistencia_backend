@@ -109,7 +109,7 @@ def catalog():
     with repo.transaction(read_only=True) as c:
         rows = repo.all_rows(c, 'SELECT * FROM td_catalogo WHERE empresa_id=%s ORDER BY nombre', (company,))
     selected_id = request.args.get('tarea_id', type=int)
-    selected = next((r for r in rows if r['id'] == selected_id), None) if selected_id else (rows[0] if rows else None)
+    selected = next((r for r in rows if r['id'] == selected_id), None) if selected_id else None
     return render_template('tareas/catalog.html', empresa_id=company, rows=rows, selected=selected)
 
 
@@ -118,8 +118,9 @@ def catalog():
 @permission_required('tareas_diarias', 'crear')
 def create_catalog():
     company, _ = scope()
-    task_id = service.save_catalog(company, session['user_id'], request.form)
-    return redirect(url_for('tareas_web.catalog', empresa_id=company, tarea_id=task_id))
+    service.save_catalog(company, session['user_id'], request.form)
+    flash('Tarea creada.', 'success')
+    return redirect(url_for('tareas_web.catalog', empresa_id=company))
 
 
 @tareas_web_bp.post('/catalogo/<int:task_id>')
@@ -129,7 +130,7 @@ def edit_catalog(task_id):
     company, _ = scope()
     service.save_catalog(company, session['user_id'], request.form, task_id)
     flash('Tarea actualizada. Las asignaciones existentes conservan sus instrucciones.', 'success')
-    return redirect(url_for('tareas_web.catalog', empresa_id=company, tarea_id=task_id))
+    return redirect(url_for('tareas_web.catalog', empresa_id=company))
 
 
 @tareas_web_bp.get('/asignaciones/<int:task_id>')

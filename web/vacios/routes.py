@@ -130,7 +130,7 @@ def reasons():
     with repo.transaction(read_only=True) as c:
         rows = repo.all_rows(c, 'SELECT * FROM cv_motivos WHERE empresa_id=%s ORDER BY nombre', (empresa_id,))
     selected_id = request.args.get('motivo_id', type=int)
-    selected = None if request.args.get('nuevo') == '1' else (next((row for row in rows if row['id'] == selected_id), None) if selected_id else (rows[0] if rows else None))
+    selected = next((row for row in rows if row['id'] == selected_id), None) if selected_id and request.args.get('nuevo') != '1' else None
     return render_template('vacios/reasons.html', empresa_id=empresa_id, rows=rows, selected=selected)
 
 
@@ -142,6 +142,7 @@ def create_reason():
     data = request.form.to_dict()
     data.pop('id', None)
     service.save_reason(empresa_id, data)
+    flash('Motivo creado.', 'success')
     return redirect(url_for('vacios_web.reasons', empresa_id=empresa_id))
 
 
@@ -154,7 +155,7 @@ def edit_reason(reason_id):
     data['id'] = reason_id
     service.save_reason(empresa_id, data)
     flash('Motivo actualizado.', 'success')
-    return redirect(url_for('vacios_web.reasons', empresa_id=empresa_id, motivo_id=reason_id))
+    return redirect(url_for('vacios_web.reasons', empresa_id=empresa_id))
 
 
 @vacios_web_bp.get('/fotos/<int:photo_id>')

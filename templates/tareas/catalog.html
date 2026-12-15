@@ -1,19 +1,57 @@
 {% extends 'tareas/layout.html' %}
-{% macro fields(item) %}
-<label>Nombre<input name="nombre" maxlength="120" required value="{{ item.nombre if item else '' }}"></label>
-<label>Instrucciones<textarea name="instrucciones" maxlength="4000" rows="3">{{ item.instrucciones if item else '' }}</textarea></label>
-<label>Frecuencia<select name="frecuencia">{% for val,label in [('diaria','Diaria (días marcados)'),('semanal','Semanal (un día por semana)'),('mensual','Mensual (día del mes)')] %}<option value="{{ val }}" {% if item and item.frecuencia==val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-<label>Día del mes (solo mensual)<input type="number" min="1" max="31" name="dia_mes" value="{{ item.dia_mes if item and item.dia_mes else 1 }}"></label>
-<label>Foto obligatoria al completar<select name="foto_requerida"><option value="1" {% if not item or item.foto_requerida %}selected{% endif %}>Sí</option><option value="0" {% if item and not item.foto_requerida %}selected{% endif %}>No</option></select></label>
-<label>Unidad de cantidad (opcional)<input name="unidad" maxlength="40" placeholder="Ej.: cajas, metros" value="{{ item.unidad if item else '' }}"></label>
-<label>Prioridad<select name="prioridad"><option value="normal">Normal</option><option value="alta" {% if item and item.prioridad=='alta' %}selected{% endif %}>Alta</option></select></label>
-{% if item %}<label>Estado<select name="activo"><option value="1" {% if item.activo %}selected{% endif %}>Activa</option><option value="0" {% if not item.activo %}selected{% endif %}>Inactiva</option></select></label><input type="hidden" name="revision" value="{{ item.revision }}">{% endif %}
-{% endmacro %}
 {% block tareas_content %}
-<div class="section-head"><div><h3>Catálogo de tareas</h3><p class="module-intro">Las tareas se desactivan para conservar su historial. Las mensuales usan el último día si el mes es más corto.</p></div></div>
-<div class="cv-reasons-grid">
-<section class="cv-card"><h3>Tareas</h3><div class="cv-reason-list">{% for r in rows %}<a class="cv-reason-item {{ 'is-selected' if selected and selected.id==r.id else '' }}" href="{{ url_for('tareas_web.catalog', empresa_id=empresa_id, tarea_id=r.id) }}"><strong>{{ r.nombre }}</strong><small class="cv-muted">{{ r.frecuencia }}{{ ' · día ' ~ r.dia_mes if r.dia_mes else '' }} · {{ 'Activa' if r.activo else 'Inactiva' }}</small></a>{% else %}<p>No hay tareas. Agregá la primera.</p>{% endfor %}</div></section>
-<section class="cv-card"><h3>Editar tarea</h3>{% if selected %}<form method="post" action="{{ url_for('tareas_web.edit_catalog', task_id=selected.id) }}" class="cv-form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">{{ fields(selected) }}{% if can_web('tareas_diarias','editar') %}<button class="btn">Guardar cambios</button>{% endif %}</form>{% else %}<p>Seleccioná una tarea.</p>{% endif %}</section>
-{% if can_web('tareas_diarias','crear') %}<section class="cv-card"><h3>Nueva tarea</h3><form method="post" action="{{ url_for('tareas_web.create_catalog') }}" class="cv-form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">{{ fields(none) }}<button class="btn">Crear tarea</button></form></section>{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/almacen-catalogo.css') }}">
+<div class="concept-page">
+  <header class="concept-heading">
+    <div><h3>Catálogo de tareas</h3><p>Administrá las tareas y su frecuencia. Desactivar conserva el historial.</p></div>
+    {% if can_web('tareas_diarias','crear') %}<button type="button" id="catalog-create">+ Nueva tarea</button>{% endif %}
+  </header>
+  <section class="concept-catalog" aria-label="Listado de tareas">
+    <div class="concept-toolbar">
+      <label class="concept-search">Buscar tarea<input type="search" id="catalog-search" placeholder="Nombre de la tarea"></label>
+      <label>Estado<select id="catalog-filter"><option value="">Todas</option><option value="1">Activas</option><option value="0">Inactivas</option></select></label>
+      <span id="catalog-count" aria-live="polite"></span>
+    </div>
+    <div class="table-responsive"><table class="concept-table">
+      <thead><tr><th scope="col">Tarea</th><th scope="col">Frecuencia</th><th scope="col">Foto obligatoria</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr data-catalog-row data-name="{{ r.nombre }}" data-active="{{ r.activo }}">
+          <td><strong>{{ r.nombre }}</strong></td>
+          <td>{{ r.frecuencia|capitalize }}{{ ' · día ' ~ r.dia_mes if r.dia_mes else '' }}</td>
+          <td>{{ 'Sí' if r.foto_requerida else 'No' }}</td>
+          <td><span class="concept-badge {{ 'is-active' if r.activo else 'is-inactive' }}">{{ 'Activa' if r.activo else 'Inactiva' }}</span></td>
+          <td class="concept-actions"><button type="button" class="concept-secondary" data-catalog-edit="{{ r.id }}" data-action="{{ url_for('tareas_web.edit_catalog', task_id=r.id) }}" aria-label="{{ 'Editar' if can_web('tareas_diarias','editar') else 'Ver' }} {{ r.nombre }}">{{ 'Editar' if can_web('tareas_diarias','editar') else 'Ver' }}</button></td>
+        </tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p id="catalog-empty" class="concept-empty" {% if rows %}hidden{% endif %}>No hay tareas para mostrar.</p>
+  </section>
+  <noscript>Activá JavaScript para buscar, crear y editar tareas.</noscript>
 </div>
+<dialog id="catalog-dialog" class="concept-dialog almacen-dialog" aria-labelledby="catalog-title"
+        data-create-title="Nueva tarea" data-edit-title="Editar tarea" data-view-title="Consultar tarea"
+        data-can-edit="{{ 1 if can_web('tareas_diarias','editar') else 0 }}" data-selected="{{ selected.id if selected else '' }}">
+  <form method="post" id="catalog-form" action="{{ url_for('tareas_web.create_catalog') }}" data-create-action="{{ url_for('tareas_web.create_catalog') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="empresa_id" value="{{ empresa_id }}">
+    <input type="hidden" name="revision" data-catalog-field value="0">
+    <header><h3 id="catalog-title">Nueva tarea</h3><button type="button" class="concept-secondary" data-catalog-close aria-label="Cerrar formulario">×</button></header>
+    <div class="concept-dialog-body">
+      <fieldset id="catalog-fields" class="almacen-fields">
+        <label class="almacen-wide">Nombre<input name="nombre" data-catalog-field maxlength="120" required autofocus></label>
+        <label class="almacen-wide">Instrucciones<textarea name="instrucciones" data-catalog-field maxlength="4000" rows="3"></textarea></label>
+        <label>Frecuencia<select name="frecuencia" data-catalog-field><option value="diaria">Diaria (días marcados)</option><option value="semanal">Semanal (un día por semana)</option><option value="mensual">Mensual (día del mes)</option></select></label>
+        <label id="catalog-month-day" hidden>Día del mes<input type="number" min="1" max="31" name="dia_mes" data-catalog-field value="1"><small>Si el mes es más corto, se usa su último día.</small></label>
+        <label>Foto obligatoria al completar<select name="foto_requerida" data-catalog-field><option value="1">Sí</option><option value="0">No</option></select></label>
+        <label>Unidad de cantidad (opcional)<input name="unidad" data-catalog-field maxlength="40" placeholder="Ej.: cajas, metros"></label>
+        <label>Prioridad<select name="prioridad" data-catalog-field><option value="normal">Normal</option><option value="alta">Alta</option></select></label>
+        <label>Estado<select name="activo" data-catalog-field><option value="1">Activa</option><option value="0">Inactiva</option></select></label>
+      </fieldset>
+    </div>
+    <footer><button type="button" class="concept-secondary" data-catalog-close>Cancelar</button><button type="submit" id="catalog-save">Guardar</button></footer>
+  </form>
+</dialog>
+<script type="application/json" id="catalog-data">{{ rows|tojson }}</script>
+<script src="{{ url_for('static', filename='js/almacen_catalogo.js') }}" defer></script>
 {% endblock %}

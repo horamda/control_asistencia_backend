@@ -1,0 +1,11 @@
+.almacen-dialog{width:min(760px,calc(100vw - 32px));margin:auto;overflow-y:auto}
+.almacen-dialog-small{width:min(540px,calc(100vw - 32px))}
+.almacen-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);padding:0;margin:0;border:0;min-width:0}
+.almacen-fields>label{display:flex;flex-direction:column;gap:var(--space-1);padding:0!important;margin:0;background:none!important;border:0!important;box-shadow:none!important;min-width:0}
+.almacen-wide{grid-column:1/-1}
+.almacen-fields :is(input,select,textarea){box-sizing:border-box;width:100%;margin:0!important}
+.almacen-fields textarea{resize:vertical;min-height:90px}
+.almacen-fields small{color:var(--muted);font-weight:normal}
+#catalog-count{margin-left:auto;color:var(--muted);font-size:.8125rem}
+body:has(.almacen-dialog[open]){overflow:hidden}
+@media(max-width:600px){.almacen-fields{grid-template-columns:minmax(0,1fr)}#catalog-count{margin-left:0}}

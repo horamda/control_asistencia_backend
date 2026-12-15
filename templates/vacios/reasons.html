@@ -1,18 +1,49 @@
 {% extends 'vacios/layout.html' %}
 {% block vacios_content %}
-<div class="section-head"><div><h3>Motivos de pausa <small class="cv-muted">({{ rows|length }})</small></h3><p class="module-intro">Desactivar un motivo conserva su historial.</p></div>{% if can_web('clasificacion_vacios','crear') %}<a class="btn" href="{{ url_for('vacios_web.reasons', empresa_id=empresa_id, nuevo=1) }}">Nuevo motivo</a>{% endif %}</div>
-<div class="cv-list-editor">
-<section class="cv-card"><div class="table-responsive"><table><thead><tr><th>Nombre</th><th>Estado</th><th>Observación obligatoria</th><th></th></tr></thead><tbody>
-{% for r in rows %}<tr class="{{ 'cv-selected-row' if selected and selected.id==r.id else '' }}"><td>{{ r.nombre }}</td><td>{{ 'Activo' if r.activo else 'Inactivo' }}</td><td>{{ 'Sí' if r.requiere_observacion else 'No' }}</td><td><a class="btn btn-secondary btn-sm" href="{{ url_for('vacios_web.reasons', empresa_id=empresa_id, motivo_id=r.id) }}">{{ 'Editar' if can_web('clasificacion_vacios','editar') else 'Ver' }}</a></td></tr>{% else %}<tr><td colspan="4">Todavía no hay motivos.</td></tr>{% endfor %}
-</tbody></table></div></section>
-<section class="cv-card"><h3>{{ 'Editar motivo' if selected else 'Agregar motivo' }}</h3>
-{% if selected or can_web('clasificacion_vacios','crear') %}<form method="post" action="{{ url_for('vacios_web.edit_reason', reason_id=selected.id) if selected else url_for('vacios_web.create_reason') }}" class="cv-form-stack cv-compact-form">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">
-<label>Nombre<input name="nombre" value="{{ selected.nombre if selected else '' }}" maxlength="100" required></label>
-<label>Exigir observación<select name="requiere_observacion"><option value="0" {% if not selected or not selected.requiere_observacion %}selected{% endif %}>No</option><option value="1" {% if selected and selected.requiere_observacion %}selected{% endif %}>Sí</option></select></label>
-<label>Estado<select name="activo"><option value="1" {% if not selected or selected.activo %}selected{% endif %}>Activo</option><option value="0" {% if selected and not selected.activo %}selected{% endif %}>Inactivo</option></select></label>
-{% if (selected and can_web('clasificacion_vacios','editar')) or (not selected and can_web('clasificacion_vacios','crear')) %}<div class="cv-actions"><button class="btn">{{ 'Guardar cambios' if selected else 'Crear motivo' }}</button></div>{% endif %}
-</form>{% else %}<p class="cv-muted">Seleccioná un motivo de la lista.</p>{% endif %}
-</section>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/almacen-catalogo.css') }}">
+<div class="concept-page">
+  <header class="concept-heading">
+    <div><h3>Motivos de pausa</h3><p>Desactivar un motivo conserva su historial.</p></div>
+    {% if can_web('clasificacion_vacios','crear') %}<button type="button" id="catalog-create">+ Nuevo motivo</button>{% endif %}
+  </header>
+  <section class="concept-catalog" aria-label="Listado de motivos">
+    <div class="concept-toolbar">
+      <label class="concept-search">Buscar motivo<input type="search" id="catalog-search" placeholder="Nombre del motivo"></label>
+      <label>Estado<select id="catalog-filter"><option value="">Todos</option><option value="1">Activos</option><option value="0">Inactivos</option></select></label>
+      <span id="catalog-count" aria-live="polite"></span>
+    </div>
+    <div class="table-responsive"><table class="concept-table">
+      <thead><tr><th scope="col">Nombre</th><th scope="col">Observación obligatoria</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr data-catalog-row data-name="{{ r.nombre }}" data-active="{{ r.activo }}">
+          <td><strong>{{ r.nombre }}</strong></td><td>{{ 'Sí' if r.requiere_observacion else 'No' }}</td>
+          <td><span class="concept-badge {{ 'is-active' if r.activo else 'is-inactive' }}">{{ 'Activo' if r.activo else 'Inactivo' }}</span></td>
+          <td class="concept-actions"><button type="button" class="concept-secondary" data-catalog-edit="{{ r.id }}" data-action="{{ url_for('vacios_web.edit_reason', reason_id=r.id) }}" aria-label="{{ 'Editar' if can_web('clasificacion_vacios','editar') else 'Ver' }} {{ r.nombre }}">{{ 'Editar' if can_web('clasificacion_vacios','editar') else 'Ver' }}</button></td>
+        </tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <p id="catalog-empty" class="concept-empty" {% if rows %}hidden{% endif %}>No hay motivos para mostrar.</p>
+  </section>
+  <noscript>Activá JavaScript para buscar, crear y editar motivos.</noscript>
 </div>
+<dialog id="catalog-dialog" class="concept-dialog almacen-dialog almacen-dialog-small" aria-labelledby="catalog-title"
+        data-create-title="Nuevo motivo" data-edit-title="Editar motivo" data-view-title="Consultar motivo"
+        data-can-edit="{{ 1 if can_web('clasificacion_vacios','editar') else 0 }}" data-selected="{{ selected.id if selected else '' }}"
+        data-new="{{ 1 if request.args.get('nuevo') == '1' and can_web('clasificacion_vacios','crear') else 0 }}">
+  <form method="post" id="catalog-form" action="{{ url_for('vacios_web.create_reason') }}" data-create-action="{{ url_for('vacios_web.create_reason') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">
+    <header><h3 id="catalog-title">Nuevo motivo</h3><button type="button" class="concept-secondary" data-catalog-close aria-label="Cerrar formulario">×</button></header>
+    <div class="concept-dialog-body">
+      <fieldset id="catalog-fields" class="almacen-fields">
+        <label class="almacen-wide">Nombre<input name="nombre" data-catalog-field maxlength="100" required autofocus></label>
+        <label>Exigir observación<select name="requiere_observacion" data-catalog-field><option value="0">No</option><option value="1">Sí</option></select></label>
+        <label>Estado<select name="activo" data-catalog-field><option value="1">Activo</option><option value="0">Inactivo</option></select></label>
+      </fieldset>
+    </div>
+    <footer><button type="button" class="concept-secondary" data-catalog-close>Cancelar</button><button type="submit" id="catalog-save">Guardar</button></footer>
+  </form>
+</dialog>
+<script type="application/json" id="catalog-data">{{ rows|tojson }}</script>
+<script src="{{ url_for('static', filename='js/almacen_catalogo.js') }}" defer></script>
 {% endblock %}
