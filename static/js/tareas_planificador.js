@@ -23,9 +23,14 @@
     });
   }
   function count() {
-    const total = body.querySelectorAll('input[type=checkbox]:checked').length;
+    const total = body.querySelectorAll('input[type=checkbox]:checked:not([data-cancelled="1"])').length;
     document.getElementById('td-count').textContent = `${body.children.length} filas · ${total} asignaciones marcadas`;
     document.getElementById('td-empty').hidden = body.children.length > 0;
+    const current = new Map([...body.children].map(tr => [tr.dataset.key, tr.getValue()]));
+    const cancelling = data.filas.some(original => (original.registros || []).some(record =>
+      record.estado === 'pendiente' && !current.get(original.clave)?.dias.includes(record.dia)));
+    document.getElementById('td-cancel-reason').hidden = !cancelling;
+    document.getElementById('td-cancel-note').required = cancelling;
   }
   function add(row = {}) {
     const tr = document.createElement('tr');
@@ -53,10 +58,12 @@
       check.checked = (row.dias || []).includes(i);
       const record = (row.registros || []).find(r => r.dia === i);
       const locked = record && !['pendiente','cancelada'].includes(record.estado);
+      check.dataset.cancelled = record?.estado === 'cancelada' ? '1' : '0';
       check.dataset.locked = locked ? '1' : '0';
       if (locked) cell.classList.add('td-locked');
       cell.append(check);
-      if (record) cell.append(element('small',`#${record.id} · ${record.estado}`));
+      if (record) cell.append(element('a',`#${record.id} · ${record.estado === 'cancelada' ? 'Anulada' : record.estado}`,
+        {href:`${data.detalle_base}/${record.id}?empresa_id=${data.empresa_id}`}));
       checks.push(check); tr.append(cell);
       check.addEventListener('change', () => {
         const kind = row.frecuencia || tasks.get(task.value)?.frecuencia;
@@ -80,7 +87,7 @@
       if (!rowUnit) amount.value = '';
       checks.forEach((check,i) => {
         const notAllowed = kind === 'mensual' && !monthDays(monthDay).includes(i);
-        check.disabled = check.dataset.locked === '1' || (dayDate(i) < data.hoy && !check.checked) || notAllowed;
+        check.disabled = check.dataset.locked === '1' || check.dataset.cancelled === '1' || (dayDate(i) < data.hoy && !check.checked) || notAllowed;
         if (notAllowed && check.dataset.locked !== '1') check.checked = false;
       });
       count();

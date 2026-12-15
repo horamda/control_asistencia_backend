@@ -34,8 +34,8 @@ def metrics(task, pauses, now=None):
     return {'segundos_totales': round(total, 3), 'segundos_pausa': round(paused, 3),
             'segundos_efectivos': round(effective, 3),
             'pallets_reales': actual / 50 if actual is not None else None,
-            'cumplimiento_pct': round(actual / (task['pallets_asignados'] * 50) * 100, 2) if actual is not None else None,
-            'pallets_hora': round(actual / 50 * 3600 / effective, 2) if actual is not None and effective > 0 else None}
+            'cumplimiento_pct': round(actual / (task['pallets_asignados'] * 50) * 100, 2) if actual is not None and task['estado'] != 'cancelada' else None,
+            'pallets_hora': round(actual / 50 * 3600 / effective, 2) if actual is not None and effective > 0 and task['estado'] != 'cancelada' else None}
 
 
 def get_detail(task_id, empresa_id, empleado_id=None):
@@ -201,6 +201,30 @@ def save_reason(empresa_id, data):
             repo.insert(c, 'cv_motivos', dict(empresa_id=empresa_id, nombre=name, requiere_observacion=required, activo=active))
 
 
+def cancel(empresa_id, actor_id, task_id, data):
+    reason = text_field(data, 'motivo', 2000)
+    revision = integer(data.get('revision'), 'Revisión')
+    with repo.transaction() as c:
+        task = repo.detail(c, task_id, empresa_id, lock=True)
+        if not task:
+            raise VaciosError('Asignación no encontrada.', 404)
+        if task['revision'] != revision:
+            raise VaciosError('La asignación cambió. Recargue antes de anular.', 409)
+        if task['estado'] not in ('pendiente', 'en_curso', 'pausada', 'finalizada'):
+            raise VaciosError('No puede anular una asignación aprobada o ya anulada.', 409)
+        now = now_local()
+        c.execute('UPDATE cv_pausas SET fin=%s WHERE tarea_id=%s AND fin IS NULL', (now, task_id))
+        c.execute("""UPDATE cv_tareas SET estado='cancelada',motivo_anulacion=%s,anulada_at=%s,anulada_por=%s,
+            fin=COALESCE(fin,CASE WHEN inicio IS NOT NULL THEN %s ELSE NULL END),revision=revision+1 WHERE id=%s""",
+            (reason, now, actor_id, now, task_id))
+        audit(c, task_id, 'web', actor_id, 'anular', {'motivo': reason, 'estado_anterior': task['estado']})
+        from services.push_service import encolar
+        encolar(c, empresa_id, [task['empleado_id']], 'vacios_asignacion', 'Asignación anulada',
+                f'Clasificación de {task["pallets_asignados"]} pallets: asignación anulada. Consultá el motivo en el detalle.',
+                {'asignacion_id': task_id, 'ruta': f'/vacios/{task_id}', 'accion': 'cancelada'},
+                f'cv:{task_id}:{revision + 1}:cancelada')
+
+
 def review(empresa_id, actor_id, task_id, data):
     revision = integer(data.get('revision'), 'Revisión')
     with repo.transaction() as c:
@@ -237,6 +261,8 @@ def dashboard(empresa_id, desde, hasta):
     groups = {}
     for task in rows:
         task['metricas'] = metrics(task, by_task[task['id']])
+        if task['estado'] == 'cancelada':
+            continue
         key = (task['empleado_id'], task['tipo'])
         group = groups.setdefault(key, dict(nombre=task['empleado_nombre'], tipo=task['tipo'], asignados=0,
             aprobados=0, cajones=0, segundos=0, pausas=0, pendientes_revision=0))

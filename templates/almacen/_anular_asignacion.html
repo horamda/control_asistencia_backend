@@ -1,0 +1,27 @@
+{% if task.estado == 'cancelada' %}
+<section class="cv-card" role="status">
+  <h3>Asignación anulada</h3>
+  <p>{{ task.anulada_at or 'Anulación anterior' }}{% if task.anulada_por %} · Usuario #{{ task.anulada_por }}{% endif %}</p>
+  <p class="cv-note">{{ task.motivo_anulacion or 'Registro anterior a la incorporación del motivo obligatorio.' }}</p>
+  <p class="cv-muted">Conserva su historial y no cuenta como incumplimiento del empleado.</p>
+</section>
+{% elif task.estado != 'aprobada' and can_web(cancel_module, 'editar') %}
+<div class="actions"><button type="button" class="btn btn-danger-soft" id="assignment-cancel-open">Anular asignación</button></div>
+<dialog id="assignment-cancel-dialog" class="concept-dialog almacen-dialog almacen-dialog-small" aria-labelledby="assignment-cancel-title">
+  <form method="post" action="{{ cancel_url }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="empresa_id" value="{{ empresa_id }}">
+    <input type="hidden" name="revision" value="{{ task.revision }}">
+    <header><h3 id="assignment-cancel-title">Anular asignación #{{ task.id }}</h3><button type="button" class="concept-secondary" data-cancel-close aria-label="Cerrar formulario">×</button></header>
+    <div class="concept-dialog-body">
+      <p><strong>{{ task.empleado_nombre }}</strong> · {{ task.fecha }}</p>
+      <p>{{ task.tarea_nombre if cancel_module == 'tareas_diarias' else 'Clasificación de vacíos' }}</p>
+      <div class="almacen-fields"><label class="almacen-wide">Motivo de anulación<textarea name="motivo" maxlength="2000" rows="4" required autofocus></textarea></label></div>
+      <p class="cv-muted">Se detendrá el cronómetro si está activo y se avisará al empleado. Los tiempos, pausas y evidencias se conservarán. Esta asignación no se podrá reactivar.</p>
+      {% if cancel_module == 'tareas_diarias' %}<p class="cv-muted">Solo se anula esta asignación; las repeticiones de otras fechas continúan según el plan.</p>{% endif %}
+    </div>
+    <footer><button type="button" class="concept-secondary" data-cancel-close>Volver</button><button type="submit" class="btn">Confirmar anulación</button></footer>
+  </form>
+</dialog>
+<script src="{{ url_for('static', filename='js/anular_asignacion.js') }}" defer></script>
+{% endif %}

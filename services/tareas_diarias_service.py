@@ -87,25 +87,56 @@ def week_detail(company, branch, week):
     return {'plan': plan, 'filas': rows, 'historial': history, 'semana': week, 'revision': plan['revision'] if plan else 0}
 
 
-def _sync_assignment(c, company, branch, row, employee, catalog, day, selected, actor):
+def _cancel_assignment(c, task, actor, reason):
+    reason = text_field({'motivo': reason}, 'motivo', 2000)
+    if task['estado'] not in ('pendiente', 'en_curso', 'pausada', 'devuelta', 'finalizada'):
+        raise Error('No puede anular una asignación aprobada o ya anulada.', 409)
+    now = now_local()
+    c.execute('UPDATE td_pausas SET fin=%s WHERE asignacion_id=%s AND fin IS NULL', (now, task['id']))
+    c.execute("""UPDATE td_asignaciones SET estado='cancelada',motivo_anulacion=%s,anulada_at=%s,anulada_por=%s,
+        fin=COALESCE(fin,CASE WHEN inicio IS NOT NULL THEN %s ELSE NULL END),revision=revision+1 WHERE id=%s""",
+        (reason, now, actor, now, task['id']))
+    audit(c, task['empresa_id'], 'asignacion', task['id'], actor, 'anular',
+          {'motivo': reason, 'estado_anterior': task['estado']})
+    notify(c, dict(task, revision=task['revision'] + 1), 'cancelada')
+
+
+def cancel(company, actor, task_id, data):
+    reason = text_field(data, 'motivo', 2000)
+    revision = integer(data.get('revision'), 'Revisión')
+    with repo.transaction() as c:
+        # Mismo orden de bloqueo que el planificador: plan, luego asignación.
+        plan = repo.one(c, '''SELECT p.id FROM td_planes p JOIN td_filas f ON f.plan_id=p.id
+            JOIN td_asignaciones a ON a.fila_id=f.id WHERE a.id=%s AND a.empresa_id=%s''', (task_id, company))
+        if not plan:
+            raise Error('Asignación no encontrada.', 404)
+        repo.one(c, 'SELECT id FROM td_planes WHERE id=%s FOR UPDATE', (plan['id'],))
+        task = repo.assignment(c, task_id, company, lock=True)
+        if task['revision'] != revision:
+            raise Error('La asignación cambió. Recargue antes de anular.', 409)
+        _cancel_assignment(c, task, actor, reason)
+        c.execute('UPDATE td_planes SET revision=revision+1 WHERE id=%s', (plan['id'],))
+        audit(c, company, 'plan', plan['id'], actor, 'anular_asignacion', {'asignacion_id': task_id, 'motivo': reason})
+
+
+def _sync_assignment(c, company, branch, row, employee, catalog, day, selected, actor, cancellation_reason):
     task = repo.one(c, 'SELECT * FROM td_asignaciones WHERE fila_id=%s AND fecha=%s FOR UPDATE', (row['id'], day))
     if not selected:
         if task and task['estado'] != 'cancelada':
             if task['estado'] != 'pendiente':
                 raise Error(f"No puede quitar la asignación #{task['id']}: ya fue iniciada o revisada.", 409)
-            c.execute("UPDATE td_asignaciones SET estado='cancelada',revision=revision+1 WHERE id=%s", (task['id'],))
-            audit(c, company, 'asignacion', task['id'], actor, 'cancelar', {'fecha': day})
-            notify(c, dict(task, revision=task['revision'] + 1), 'cancelada')
+            _cancel_assignment(c, task, actor, cancellation_reason)
         return
     if task:
-        if task['estado'] == 'cancelada' and day < now_local().date():
-            raise Error('No se pueden reactivar asignaciones para días pasados.')
+        if task['estado'] == 'cancelada':
+            # Una anulación es definitiva; guardar o repetir la semana no la reactiva.
+            return
         changed = task['lugar'] != row['lugar'] or task['cantidad'] != row['cantidad']
-        if task['estado'] not in ('pendiente', 'cancelada'):
+        if task['estado'] != 'pendiente':
             if changed:
                 raise Error(f"La asignación #{task['id']} ya comenzó; no se puede cambiar su alcance.", 409)
             return
-        if task['estado'] == 'cancelada' or changed:
+        if changed:
             c.execute("UPDATE td_asignaciones SET estado='pendiente',lugar=%s,cantidad=%s,revision=revision+1 WHERE id=%s",
                       (row['lugar'], row['cantidad'], task['id']))
             audit(c, company, 'asignacion', task['id'], actor, 'actualizar', {'lugar': row['lugar'], 'cantidad': row['cantidad']})
@@ -122,7 +153,7 @@ def _sync_assignment(c, company, branch, row, employee, catalog, day, selected, 
                'fecha': day, 'revision': 0}, 'asignada')
 
 
-def save_week(company, actor, branch, week, revision, rows, repeat=False, *, only_if_missing=False):
+def save_week(company, actor, branch, week, revision, rows, repeat=False, *, only_if_missing=False, cancellation_reason=''):
     branch = integer(branch, 'Sucursal', 1)
     week = monday(week)
     revision = integer(revision, 'Revisión')
@@ -187,11 +218,11 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
                 selected = d in row['dias']
                 if selected and not catalog['activo'] and (not old or not old['dias'] & (1 << d)):
                     raise Error('No se generan nuevas asignaciones de una tarea inactiva.')
-                _sync_assignment(c, company, branch, row, employee, catalog, week + timedelta(days=d), selected, actor)
+                _sync_assignment(c, company, branch, row, employee, catalog, week + timedelta(days=d), selected, actor, cancellation_reason)
         for old in old_rows:
             if old['clave'] not in keys and old['activo']:
                 for d in range(7):
-                    _sync_assignment(c, company, branch, old, None, None, week + timedelta(days=d), False, actor)
+                    _sync_assignment(c, company, branch, old, None, None, week + timedelta(days=d), False, actor, cancellation_reason)
                 c.execute('UPDATE td_filas SET activo=0,dias=0 WHERE id=%s', (old['id'],))
         c.execute('UPDATE td_planes SET revision=revision+1,repetir=%s WHERE id=%s', (int(bool(repeat)), plan['id']))
         audit(c, company, 'plan', plan['id'], actor, 'guardar', {'antes': old_rows, 'despues': parsed, 'repetir': bool(repeat)})

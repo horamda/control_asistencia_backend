@@ -57,7 +57,7 @@ def assignments():
     with repo.transaction(read_only=True) as c:
         total = repo.one(c, f'SELECT COUNT(*) n FROM td_asignaciones WHERE {clause}', tuple(args))['n']
         rows = repo.all_rows(c, f'''SELECT id,empleado_id,tarea_nombre,fecha,lugar,cantidad,unidad,prioridad,estado,
-            visto_at,inicio,fin,revision,foto_requerida,resultado FROM td_asignaciones WHERE {clause}
+            visto_at,inicio,fin,revision,foto_requerida,resultado,motivo_anulacion,anulada_at,anulada_por FROM td_asignaciones WHERE {clause}
             ORDER BY fecha DESC,id DESC LIMIT 30 OFFSET %s''', (*args, (page - 1) * 30))
         active = repo.one(c, "SELECT id FROM td_asignaciones WHERE empresa_id=%s AND empleado_id=%s AND estado IN ('en_curso','pausada')", (emp['empresa_id'], emp['id']))
         bottles = repo.one(c, "SELECT id FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s AND estado IN ('en_curso','pausada')", (emp['empresa_id'], emp['id']))

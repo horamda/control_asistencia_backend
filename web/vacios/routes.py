@@ -55,7 +55,7 @@ def index():
     rows, dashboard = service.dashboard(empresa_id, desde, hasta)
     with repo.transaction(read_only=True) as c:
         plans = repo.all_rows(c, '''SELECT p.*, COALESCE(SUM(t.pallets_asignados),0) asignados
-            FROM cv_planes p LEFT JOIN cv_tareas t ON t.plan_id=p.id WHERE p.empresa_id=%s
+            FROM cv_planes p LEFT JOIN cv_tareas t ON t.plan_id=p.id AND t.estado<>'cancelada' WHERE p.empresa_id=%s
             AND p.fecha BETWEEN %s AND %s GROUP BY p.id ORDER BY p.fecha DESC, p.id DESC''', (empresa_id, desde, hasta))
     return render_template('vacios/index.html', empresa_id=empresa_id, empresas=empresas, rows=rows,
         dashboard=dashboard, plans=plans, desde=desde, hasta=hasta)
@@ -120,6 +120,16 @@ def review(task_id):
     empresa_id, _ = scope()
     service.review(empresa_id, session['user_id'], task_id, request.form.to_dict())
     flash('Revisión guardada.', 'success')
+    return redirect(url_for('vacios_web.detail', task_id=task_id, empresa_id=empresa_id))
+
+
+@vacios_web_bp.post('/asignaciones/<int:task_id>/anular')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'editar')
+def cancel(task_id):
+    empresa_id, _ = scope()
+    service.cancel(empresa_id, session['user_id'], task_id, request.form)
+    flash('Asignación anulada. Se conservaron sus tiempos, faltantes y evidencias.', 'success')
     return redirect(url_for('vacios_web.detail', task_id=task_id, empresa_id=empresa_id))
 
 

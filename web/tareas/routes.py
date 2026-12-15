@@ -8,7 +8,7 @@ from mysql.connector import IntegrityError
 from repositories import tareas_diarias_repository as repo
 from routes.vacios_routes import private_photo
 from services import tareas_diarias_service as service
-from web.auth.decorators import permission_required
+from web.auth.decorators import permission_required, can_access_module
 from web.carga.carga_routes import scope
 
 tareas_web_bp = Blueprint('tareas_web', __name__, url_prefix='/tareas-diarias')
@@ -59,10 +59,10 @@ def index():
     counts = defaultdict(int)
     for task in rows:
         counts[task['estado']] += 1
-        group = groups.setdefault((task['empleado_id'], task['catalogo_id']), dict(nombre=task['empleado_nombre'],
-            tarea=task['tarea_nombre'], asignadas=0, completadas=0, segundos=0, pendientes=0))
         if task['estado'] == 'cancelada':
             continue
+        group = groups.setdefault((task['empleado_id'], task['catalogo_id']), dict(nombre=task['empleado_nombre'],
+            tarea=task['tarea_nombre'], asignadas=0, completadas=0, segundos=0, pendientes=0))
         group['asignadas'] += 1
         if task['estado'] == 'aprobada' and task['resultado'] == 'completa':
             group['completadas'] += 1
@@ -83,11 +83,14 @@ def planner():
         raise service.Error('Sucursal inválida.')
     week = service.monday(request.values.get('semana', str(service.now_local().date())))
     if request.method == 'POST':
+        if request.form.get('motivo_anulacion', '').strip() and not can_access_module(session['user_id'], 'tareas_diarias', 'editar'):
+            raise service.Error('No tiene permiso para anular asignaciones.', 403)
         try:
             rows = json.loads(request.form.get('filas', ''))
         except (ValueError, TypeError):
             raise service.Error('No se pudo leer la grilla. Recargue el planificador.')
-        service.save_week(company, session['user_id'], branch, week, request.form.get('revision'), rows, request.form.get('repetir') == '1')
+        service.save_week(company, session['user_id'], branch, week, request.form.get('revision'), rows,
+                          request.form.get('repetir') == '1', cancellation_reason=request.form.get('motivo_anulacion', ''))
         flash('Semana guardada. Cada casilla marcada tiene su asignación individual.', 'success')
         return redirect(url_for('tareas_web.planner', empresa_id=company, sucursal_id=branch, semana=week))
     detail = service.week_detail(company, branch, week)
@@ -96,7 +99,8 @@ def planner():
             raise service.Error('La semana ya existe. No se reemplaza al copiar; edítela desde la grilla.')
         detail['filas'] = service.copy_rows(company, branch, week - timedelta(days=7), week)
     payload = dict(filas=detail['filas'], empleados=[e for e in employees if e['sucursal_id'] == branch], tareas=tasks,
-                   semana=str(week), hoy=str(service.now_local().date()))
+                   semana=str(week), hoy=str(service.now_local().date()), empresa_id=company,
+                   detalle_base=url_for('tareas_web.index').rstrip('/') + '/asignaciones')
     return render_template('tareas/planner.html', empresa_id=company, empresas=companies, branches=branches, branch=branch,
         week=week, previous=week-timedelta(days=7), following=week+timedelta(days=7), days=[week+timedelta(days=d) for d in range(7)],
         day_names=service.DIAS, data=payload, plan=detail['plan'], revision=detail['revision'], history=detail['historial'])
@@ -138,6 +142,16 @@ def edit_catalog(task_id):
 def detail(task_id):
     company, _ = scope()
     return render_template('tareas/detail.html', empresa_id=company, task=service.detail(task_id, company))
+
+
+@tareas_web_bp.post('/asignaciones/<int:task_id>/anular')
+@permission_required('tareas_diarias', 'ver')
+@permission_required('tareas_diarias', 'editar')
+def cancel(task_id):
+    company, _ = scope()
+    service.cancel(company, session['user_id'], task_id, request.form)
+    flash('Asignación anulada. Se conservaron sus tiempos y evidencias.', 'success')
+    return redirect(url_for('tareas_web.detail', task_id=task_id, empresa_id=company))
 
 
 @tareas_web_bp.post('/asignaciones/<int:task_id>/revisar')

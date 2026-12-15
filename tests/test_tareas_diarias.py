@@ -65,7 +65,7 @@ def test_catalog_frequency_and_history(daily_db):
         s.save_catalog(2, 99, task, tid)
 
 
-def test_week_cells_independent_idempotency_cancel_reactivate(daily_db):
+def test_week_cells_independent_idempotency_cancel_is_terminal(daily_db):
     task_id = catalog()
     rows = [row(task_id, [1, 3]), row(task_id, [2], employee=11)]
     s.save_week(1, 99, 1, '2026-12-14', 0, rows)
@@ -77,11 +77,15 @@ def test_week_cells_independent_idempotency_cancel_reactivate(daily_db):
     s.save_week(1, 99, 1, '2026-12-14', 1, rows)
     assert len(tasks()) == 3
     rows[0]['dias'] = [1]
-    s.save_week(1, 99, 1, '2026-12-14', 2, rows)
+    with pytest.raises(s.Error):
+        s.save_week(1, 99, 1, '2026-12-14', 2, rows)
+    assert tasks()[1]['estado'] == 'pendiente'
+    s.save_week(1, 99, 1, '2026-12-14', 2, rows, cancellation_reason='Cambio de prioridad')
     assert tasks()[1]['estado'] == 'cancelada'
     rows[0]['dias'] = [1, 3]
     s.save_week(1, 99, 1, '2026-12-14', 3, rows)
-    assert len(tasks()) == 3 and tasks()[1]['estado'] == 'pendiente'
+    assert len(tasks()) == 3 and tasks()[1]['estado'] == 'cancelada'
+    assert tasks()[1]['motivo_anulacion'] == 'Cambio de prioridad'
 
 
 def test_invalid_dates_scope_and_frequency_are_atomic(daily_db):
@@ -174,7 +178,7 @@ def test_concurrent_start_and_save_revision(daily_db):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(start, tasks())) == [200,409]
     with pytest.raises(s.Error, match='iniciada'):
-        s.save_week(1, 99, 1, '2026-12-14', 1, [])
+        s.save_week(1, 99, 1, '2026-12-14', 1, [], cancellation_reason='Cambio de plan')
     assert len(s.week_detail(1, 1, '2026-12-14')['filas']) == 2
 
 
@@ -243,7 +247,7 @@ def test_admin_render_and_mutation_permissions(daily_db,monkeypatch):
         assert client.get('/tareas-diarias'+path).status_code==200
     monkeypatch.setattr(auth,'can_access_module',lambda uid,module,action:action=='ver')
     token=client.get('/token').text
-    for path in ['/planificador','/catalogo','/catalogo/1','/asignaciones/1/revisar']:
+    for path in ['/planificador','/catalogo','/catalogo/1','/asignaciones/1/revisar','/asignaciones/1/anular']:
         assert client.post('/tareas-diarias'+path).status_code==400
         assert client.post('/tareas-diarias'+path,data={'csrf_token':token}).status_code==403
 
@@ -251,3 +255,140 @@ def test_admin_render_and_mutation_permissions(daily_db,monkeypatch):
 @pytest.mark.parametrize('week,day,expected', [('2027-02-22',31,[6]),('2028-02-28',31,[1]),('2026-12-14',1,[])])
 def test_monthly_day_calendar(week,day,expected):
     assert s.monthly_days(s.monday(week),day)==expected
+
+
+def cancellation_task(kind):
+    if kind == 'vacios':
+        return vacios_plan([(10, 2)])[0]['id'], vacios, vacios.get_detail
+    s.save_week(1, 99, 1, '2026-12-14', 0, [row(catalog(foto_requerida=0))])
+    return tasks()[0]['id'], s, s.detail
+
+
+@pytest.mark.parametrize('kind', ['tareas', 'vacios'])
+def test_cancel_paused_preserves_evidence_stops_time_and_notifies(daily_db, monkeypatch, kind):
+    tid, service, detail = cancellation_task(kind)
+    service.command(1, 10, tid, 'iniciar', payload(0))
+    if kind == 'tareas':
+        service.command(1, 10, tid, 'evidencia', payload(1, observacion='Evidencia previa'), [photo()])
+    else:
+        service.command(1, 10, tid, 'reportar', payload(1, tipo='observacion', descripcion='Evidencia previa'), [photo()])
+    monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8, 10))
+    with repo.transaction() as c:
+        reason = repo.one(c, "SELECT id FROM cv_motivos WHERE empresa_id=1 AND nombre='Desayuno'")['id']
+    service.command(1, 10, tid, 'pausar', payload(2, motivo_id=reason))
+    monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8, 15))
+    service.cancel(1, 99, tid, {'revision':3, 'motivo':'Cambio de prioridad'})
+    cancelled = detail(tid, 1)
+    assert cancelled['estado'] == 'cancelada'
+    assert cancelled['motivo_anulacion'] == 'Cambio de prioridad' and cancelled['anulada_por'] == 99
+    assert cancelled['fin'] == cancelled['anulada_at'] == cancelled['pausas'][0]['fin']
+    assert cancelled['metricas']['segundos_totales'] == 900
+    assert cancelled['metricas']['segundos_pausa'] == 300
+    assert cancelled['metricas']['segundos_efectivos'] == 600
+    evidence = cancelled['evidencias' if kind == 'tareas' else 'reportes'][0]
+    assert len(evidence['fotos']) == 1
+    assert repo.photo(evidence['fotos'][0]['id'],1,10) if kind == 'tareas' else vacios.repo.photo(evidence['fotos'][0]['id'],1,10)
+    monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 9))
+    assert detail(tid,1)['metricas'] == cancelled['metricas']
+    for action in ('iniciar','reanudar','finalizar'):
+        with pytest.raises(s.Error):
+            service.command(1,10,tid,action,payload(4))
+    with repo.transaction() as c:
+        notice_type = 'tarea_diaria' if kind == 'tareas' else 'vacios_asignacion'
+        notices = repo.all_rows(c, 'SELECT * FROM empleado_notificaciones WHERE tipo=%s', (notice_type,))
+        assert any('cancelada' in str(notice) for notice in notices)
+    # La anulación libera la exclusión entre los dos módulos.
+    if kind == 'tareas':
+        other = vacios_plan([(10,1)])[0]['id']
+        vacios.command(1,10,other,'iniciar',payload(0))
+    else:
+        s.save_week(1,99,1,'2026-12-14',0,[row(catalog())])
+        s.command(1,10,tasks()[0]['id'],'iniciar',payload(0))
+        _, groups = vacios.dashboard(1,'2026-12-15','2026-12-15')
+        assert groups == []
+
+
+@pytest.mark.parametrize('kind', ['tareas', 'vacios'])
+def test_cancel_validation_company_revision_and_once(daily_db, kind):
+    tid, service, detail = cancellation_task(kind)
+    for data in [{'revision':0,'motivo':'  '}, {'revision':1,'motivo':'Cambio'}]:
+        with pytest.raises(s.Error):
+            service.cancel(1,99,tid,data)
+    with pytest.raises(s.Error) as missing:
+        service.cancel(2,99,tid,{'revision':0,'motivo':'Cambio'})
+    assert missing.value.status == 404
+    def cancel_once(_):
+        try:
+            service.cancel(1,99,tid,{'revision':0,'motivo':'Cambio'})
+            return 200
+        except s.Error as error:
+            return error.status
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(cancel_once, range(2))) == [200,409]
+    cancelled = detail(tid,1)
+    assert cancelled['inicio'] is None and cancelled['fin'] is None
+    assert cancelled['metricas']['segundos_totales'] == 0
+    assert cancelled['revision'] == 1
+
+
+@pytest.mark.parametrize('kind', ['tareas', 'vacios'])
+def test_cancel_approved_rejected_and_finished_clock_preserved(daily_db, monkeypatch, kind):
+    tid, service, detail = cancellation_task(kind)
+    service.command(1,10,tid,'iniciar',payload(0))
+    monkeypatch.setattr(service, 'now_local', lambda: datetime(2026,12,15,8,10))
+    service.command(1,10,tid,'finalizar',payload(1,pallets_completos=2,cajones_adicionales=0))
+    closed = detail(tid,1)
+    if kind == 'tareas':
+        service.review(1,99,tid,{'revision':2,'accion':'aprobar'})
+    else:
+        service.review(1,99,tid,{'revision':2})
+    with pytest.raises(s.Error):
+        service.cancel(1,99,tid,{'revision':3,'motivo':'No permitido'})
+    assert detail(tid,1)['fin'] == closed['fin']
+
+
+def test_cancel_plan_stale_save_and_recurrence(daily_db):
+    tid, service, detail = cancellation_task('tareas')
+    old = s.week_detail(1,1,'2026-12-14')
+    s.cancel(1,99,tid,{'revision':0,'motivo':'Empleado ausente'})
+    with pytest.raises(s.Error, match='modificó'):
+        s.save_week(1,99,1,'2026-12-14',old['revision'],old['filas'])
+    current = s.week_detail(1,1,'2026-12-14')
+    s.save_week(1,99,1,'2026-12-14',current['revision'],current['filas'],True)
+    assert detail(tid,1)['estado'] == 'cancelada'
+    s.generate_recurring()
+    future = s.week_detail(1,1,'2026-12-21')
+    assert future['filas'][0]['registros'][0]['estado'] == 'pendiente'
+
+
+@pytest.mark.parametrize('kind', ['tareas', 'vacios'])
+@pytest.mark.parametrize('finished', [False, True])
+def test_cancel_running_or_finished_preserves_end_and_production(daily_db, monkeypatch, kind, finished):
+    tid, service, detail = cancellation_task(kind)
+    service.command(1,10,tid,'iniciar',payload(0))
+    monkeypatch.setattr(service, 'now_local', lambda: datetime(2026,12,15,8,10))
+    revision = 1
+    if finished:
+        service.command(1,10,tid,'finalizar',payload(1,pallets_completos=2,cajones_adicionales=0))
+        revision = 2
+    monkeypatch.setattr(service, 'now_local', lambda: datetime(2026,12,15,8,20))
+    service.cancel(1,99,tid,{'revision':revision,'motivo':'Cambio de trabajo'})
+    task = detail(tid,1)
+    assert task['fin'] == datetime(2026,12,15,8,10 if finished else 20)
+    assert task['anulada_at'] == datetime(2026,12,15,8,20)
+    if kind == 'vacios':
+        assert task['cajones_reales'] == (100 if finished else None)
+        assert task['metricas']['cumplimiento_pct'] is None
+
+
+def test_cancel_returned_attempt_retains_previous_time(daily_db,monkeypatch):
+    tid, service, detail = cancellation_task('tareas')
+    s.command(1,10,tid,'iniciar',payload(0))
+    monkeypatch.setattr(s,'now_local',lambda:datetime(2026,12,15,8,10))
+    s.command(1,10,tid,'finalizar',payload(1))
+    s.review(1,99,tid,{'revision':2,'accion':'devolver','nota':'Rehacer'})
+    s.cancel(1,99,tid,{'revision':3,'motivo':'No es necesario rehacer'})
+    task=detail(tid,1)
+    assert task['estado']=='cancelada' and task['intento']==2
+    assert task['metricas']['segundos_efectivos']==600
+    assert task['inicio'] is None and task['fin'] is None

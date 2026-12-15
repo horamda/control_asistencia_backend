@@ -1,0 +1,167 @@
+# FichaYA — entrega del módulo Almacén a Flutter
+
+Contrato **1.59.0**, 15/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
+
+## Responsabilidades
+
+| Panel administrativo | App del empleado |
+| --- | --- |
+| Catálogo de tareas: nombre, instrucciones, frecuencia diaria/semanal/mensual, día del mes, prioridad, unidad y foto requerida | Consulta sus asignaciones e instrucciones |
+| Planificador semanal por empleado, tarea y días; cada casilla crea su propio registro | Ve varias asignaciones en el mismo día, cada una con su ID |
+| Planificación de vacíos: fecha, pallets totales y cantidad asignada a cada operario | Informa tipo de envases, cantidades efectivamente clasificadas y reportes de origen/faltantes |
+| CRUD de motivos de pausa compartidos | Selecciona motivo y escribe observación cuando se requiere |
+| Seguimiento, productividad, aprobación, devolución de tareas y anulación con motivo | Inicia, pausa, reanuda, adjunta evidencia y finaliza |
+
+No implementar altas, asignaciones, cambios de fecha/responsable, aprobación o anulación en Flutter. Catálogos y planificación se administran exclusivamente en web. La frecuencia pertenece al plan: Flutter recibe ocurrencias concretas con fecha; no genera tareas diarias ni semanales por su cuenta.
+
+## Pantallas y navegación
+
+1. **Almacén / Mis tareas:** consumir la bandeja unificada. Mostrar módulo, ID, título, fecha y estado; destacar la actividad en curso aunque quede fuera de la página o del rango consultado.
+2. **Detalle de tarea:** instrucciones, empleado, fecha, prioridad, lugar, cantidad/unidad si corresponde, requisito de foto, tiempos, pausas, observaciones, evidencia y motivo de devolución/anulación.
+3. **Detalle de vacíos:** pallets asignados, tipo informado por el operario, tiempos, pausas, cantidades reales y reportes. Son envases de litro retornable y **50 cajones por pallet**. No asumir cuántos envases contiene un cajón.
+4. **Pausa:** elegir motivo de la API y pedir observación según `requiere_observacion`. Confirmar antes de ejecutar la pausa.
+5. **Evidencia / reporte:** formulario y cámara/galería con las validaciones de cada módulo.
+6. **Cierre:** cantidades reales/resultado y observación; reemplazar el estado local con la respuesta del servidor.
+
+Usar identidad compuesta `(modulo,id)`, nunca empleado+fecha ni solamente ID en la bandeja unificada. Una tarea y una clasificación pueden tener el mismo número. Mantener el diseño y la paleta de la app Flutter existente.
+
+## Endpoints
+
+Todas las rutas requieren Bearer del empleado activo; los recursos de otro empleado o empresa devuelven 404. Las fotos también requieren autenticación.
+
+| Método / ruta completa | Respuesta o acción |
+| --- | --- |
+| GET `/api/v1/mobile/tareas/bandeja` | Bandeja combinada: `items,total,page,per_page,activa,fecha_servidor` |
+| GET `/api/v1/mobile/tareas/config` | Habilitación, motivos de pausa, límites y hora del servidor |
+| GET `/api/v1/mobile/vacios/config` | Lo anterior, además tipos permitidos y cajones por pallet |
+| GET `/api/v1/mobile/tareas/asignaciones` | Tareas paginadas; `activa_id` y `vacios_activa_id` |
+| GET `/api/v1/mobile/vacios/asignaciones` | Clasificaciones paginadas; `activa_id` |
+| GET `/api/v1/mobile/tareas/asignaciones/{id}` | Detalle completo de tarea |
+| GET `/api/v1/mobile/vacios/asignaciones/{id}` | Detalle completo de clasificación |
+| POST `/api/v1/mobile/tareas/asignaciones/{id}/{accion}` | `ver`, `iniciar`, `pausar`, `reanudar`, `evidencia`, `finalizar`, `no_realizar` |
+| POST `/api/v1/mobile/vacios/asignaciones/{id}/{accion}` | `iniciar`, `pausar`, `reanudar`, `reportar`, `finalizar` |
+| GET `/api/v1/mobile/tareas/fotos/{id}` | Imagen JPEG privada |
+| GET `/api/v1/mobile/vacios/fotos/{id}` | Imagen JPEG privada |
+
+`page` empieza en 1, tamaño fijo 30. Tareas y bandeja unificada aceptan `desde`/`hasta` (`YYYY-MM-DD`); el listado de vacíos no filtra por fechas. La bandeja unificada usa por defecto hoy−30 a hoy+14, máximo 366 días de diferencia; devuelve `activa:{id,modulo}` o null, y cada ítem contiene `id,modulo,titulo,fecha,estado,revision,url`. La URL del ítem permite recuperar el detalle correcto.
+
+`config.habilitado` significa que existen asignaciones actuales o históricas. Refrescar al entrar y al recibir una asignación; no interpretar una bandeja vacía en un rango como falta de habilitación.
+
+## Estados y acciones
+
+| Estado API | Texto sugerido | Acciones del empleado |
+| --- | --- | --- |
+| `pendiente` | Pendiente | Iniciar a partir de su fecha; en tareas también informar No realizada |
+| `en_curso` | En curso | Pausar, evidencia/reporte, finalizar; en tareas también No realizada |
+| `pausada` | En pausa | Reanudar, evidencia/reporte, finalizar; en tareas también No realizada |
+| `finalizada` | Pendiente de revisión | Consulta; en vacíos todavía permite reportes hasta aprobación o anulación |
+| `aprobada` | Aprobada | Solo consulta |
+| `devuelta` | Devuelta para rehacer | Solo tareas: mostrar `revision_nota`, iniciar nuevo intento o informar No realizada |
+| `cancelada` | Anulada | Solo consulta; mostrar motivo y congelar el cronómetro |
+
+`ver` solo existe en tareas: registra la primera apertura y aumenta la revisión; no inicia el reloj. GET no modifica el trabajo. **Iniciar es una acción explícita**: abrir un detalle o tocar una notificación no debe iniciar automáticamente el cronómetro.
+
+Solo puede existir una actividad en curso o pausada por empleado **entre ambos módulos**, incluso entre fechas distintas. Una pausa no libera esa exclusión. Finalizar, informar No realizada o anular desde web sí la libera. No hay cierre automático al cambiar de día.
+
+## Tiempo, revisión y reintentos
+
+El servidor registra todos los horarios. Fechas `YYYY-MM-DD`, timestamps ISO 8601 con zona `-03:00`, duraciones en segundos (`metricas.segundos_totales`, `segundos_pausa`, `segundos_efectivos`). Valores nulos son desconocidos/no calculables, no cero.
+
+Para animar el reloj usar las métricas recibidas más tiempo monotónico local: en curso aumentan total y efectivo; en pausa aumentan total y pausas. En estados cerrados no aumentan. Cerrar la app o bloquear el teléfono no pausa. Refrescar al recuperar conexión/primer plano, después de cada acción y al recibir una notificación. Mientras esté visible una actividad, reconsultar periódicamente para detectar cambios administrativos aunque no llegue el push. No enviar tiempos del dispositivo.
+
+Cada POST necesita `envio_id` UUID y `revision` del último detalle. Guardar UUID, cuerpo, formato y archivos originales hasta conocer el resultado. Reintento idéntico conserva todos ellos. Respuesta correcta: `{repetido:false,asignacion:{...}}`, o `repetido:true` sin duplicar. El detalle retornado siempre es el estado actual, incluso si otra persona lo anuló tras la acción original.
+
+Ante 409 consultar detalle y actualizar la pantalla; no incrementar revisión a mano ni reenviar automáticamente con otro UUID. Una anulación concurrente debe dejar al empleado en una pantalla de solo consulta. Los comandos nuevos rechazados no modifican tiempos ni evidencias. No se admite registrar trabajo offline con horarios retroactivos.
+
+## Campos particulares de tareas
+
+Ejemplo abreviado de detalle en curso:
+
+```json
+{
+  "id": 81,
+  "empleado_id": 10,
+  "empleado_nombre": "Pérez Juan",
+  "tarea_nombre": "Reempaque de productos",
+  "instrucciones": "Reempacar y adjuntar evidencia al finalizar.",
+  "fecha": "2026-12-15",
+  "lugar": "Depósito",
+  "cantidad": 30,
+  "cantidad_real": null,
+  "unidad": "cajas",
+  "foto_requerida": 1,
+  "prioridad": "normal",
+  "estado": "en_curso",
+  "visto_at": "2026-12-15T08:00:00-03:00",
+  "inicio": "2026-12-15T08:00:00-03:00",
+  "fin": null,
+  "intento": 1,
+  "revision": 1,
+  "resultado": null,
+  "observacion_cierre": null,
+  "revision_nota": null,
+  "motivo_anulacion": null,
+  "anulada_at": null,
+  "anulada_por": null,
+  "pausas": [],
+  "evidencias": [],
+  "metricas": {"segundos_totales": 600, "segundos_pausa": 0, "segundos_efectivos": 600},
+  "fecha_servidor": "2026-12-15T08:10:00-03:00"
+}
+```
+
+Las pausas incluyen `id,asignacion_id,intento,motivo_id,motivo_nombre,observacion,inicio,fin`. Las evidencias incluyen `id,asignacion_id,intento,observacion,creado_at,fotos:[{id,url}]`. La devolución aumenta `intento`, limpia el cierre actual y conserva tiempos acumulados, pausas y fotos anteriores. La foto requerida para completar debe corresponder al intento actual.
+
+- `pausar`: `motivo_id` y `observacion` según configuración.
+- `evidencia`: observación y/o fotos; al menos uno.
+- `finalizar`: `resultado` = `completa` (predeterminado), `incompleta` o `no_realizada`; `cantidad_real` entero 0..1.000.000 cuando hay unidad y no es no_realizada; observación obligatoria si es incompleta/no realizada o difiere de la cantidad objetivo. Foto del intento actual obligatoria para completa cuando `foto_requerida=1`.
+- `no_realizar`: observación obligatoria, permite cerrar incluso sin iniciar; no equivale a anulación administrativa y queda sujeto a revisión.
+
+Ejemplo de cierre sin archivos, si ya adjuntó la evidencia requerida:
+
+```json
+{"envio_id":"8f0c1ad7-4e72-4f89-a8cd-8c513d2d388a","revision":3,"resultado":"completa","cantidad_real":30,"observacion":""}
+```
+
+## Campos particulares de vacíos
+
+El supervisor solo asigna pallets totales. El operario informa `tipo_envases` en `iniciar`: `propios`, `competencia` o `mixtos`. En el detalle se llama `tipo` y puede ser null hasta que se informe; no asumir propios. Al finalizar puede confirmar/corregir el tipo. Si la tarea comenzó desde web sin tipo, debe informarlo desde Flutter al cerrar.
+
+`finalizar` recibe `pallets_completos` (0..1.000.000), `cajones_adicionales` (0..49), `tipo_envases` opcional si ya estaba informado y `observacion` obligatoria si el real difiere del objetivo. El servidor devuelve `cajones_reales`; pallets equivalentes = cajones / 50. No descontar automáticamente los faltantes de la producción.
+
+`reportar` recibe `tipo` (`faltante`/`observacion`), `descripcion` obligatoria (máximo 2000), `camion` (120), `cliente` (200), `referencia` (120, viaje/remito/pallet). Un faltante exige `cantidad` positiva, `unidad` (`envases`/`cajones`) y al menos una foto. Una observación admite fotos opcionales. Camión y cliente son textos del operario, no del supervisor; pueden quedar sin identificar. Se permiten varios reportes de orígenes distintos en la misma asignación. No hay catálogo mobile de camiones/clientes en este alcance.
+
+## Fotografías
+
+Multipart con campos de texto y archivos repetidos bajo `fotos`; no base64. Hasta 5 fotos por envío, 5 MiB cada una, máximo 27 MiB total. JPG, PNG o WEBP de hasta 20 megapíxeles; convertir HEIC antes de enviar. El servidor normaliza orientación y tamaño y entrega JPEG privado. No fijar manualmente Content-Type sin el boundary del cliente HTTP.
+
+Tareas admite fotos en `evidencia` y `finalizar`; vacíos solo en `reportar`. Una foto en otro comando se rechaza. Incluir Bearer al consultar las URLs de evidencia y no compartirlas como enlaces públicos. Un reporte fallido no deja fotos parciales.
+
+## Anulación y notificaciones
+
+La anulación administrativa registra `motivo_anulacion`, `anulada_at`, `anulada_por` y estado `cancelada`. Congela el reloj y cierra pausas; mantiene el fin original de tareas ya finalizadas y deja inicio/fin nulos si nunca comenzaron. Se conservan fotos, observaciones, cantidades y todos los intentos. Queda fuera del cumplimiento del empleado y no se reactiva; reasignar implica un registro nuevo. En tareas, la anulación individual no cancela otras ocurrencias futuras de la recurrencia.
+
+| `data.tipo` | Acciones notificadas | Datos de navegación |
+| --- | --- | --- |
+| `tarea_diaria` | `asignada`, `actualizada`, `cancelada`, `aprobada`, `devuelta` | `asignacion_id`, `ruta:/tareas/{id}`, `accion` |
+| `vacios_asignacion` | `cancelada` | `asignacion_id`, `ruta:/vacios/{id}`, `accion` |
+
+No asumir que vacíos envía push de nuevas asignaciones: en esta versión ese tipo avisa anulaciones. Refrescar su bandeja al entrar. Las notificaciones se guardan en la bandeja persistente; push depende de la configuración existente. Los valores FCM en `data` son strings: convertir IDs. Reutilizar los acuses y lectura de notificaciones del contrato general. Nunca iniciar trabajo desde un aviso.
+
+## Errores y aceptación
+
+Errores `{"error":"mensaje"}`: 400 validación, 401 sesión inválida, 403 no habilitado, 404 inexistente/ajeno/acción desconocida, 409 revisión o estado, 413 límite de archivos. Ignorar campos adicionales desconocidos y representar estados desconocidos en modo consulta hasta actualizar la app.
+
+Antes de publicar Flutter comprobar:
+
+- Varias asignaciones del mismo empleado/día y coincidencia de IDs entre módulos sin sobrescritura.
+- Inicio bloqueado para fechas futuras y para una segunda actividad mientras otra esté activa/pausada.
+- Motivo obligatorio, observación condicional, recuperación del reloj al cerrar/reabrir la app.
+- Faltantes con foto, observaciones opcionalmente fotografiadas y orígenes diferentes por reporte.
+- Tareas completas con foto requerida, incompletas/no realizadas con explicación y devolución con nuevo intento.
+- Reintentos de JSON y multipart sin duplicados; conflicto 409 y refresco.
+- Anulación desde web durante ejecución o pausa: desaparecen controles, aparece motivo y no aumenta el tiempo.
+- Estado anulado visible en historial, fotos preservadas, ausencia de acciones de anulación o asignación en mobile.
+- Navegación desde ambas notificaciones y consultas de fotos privadas con sesión vigente.
+
+Backend: migraciones `20261215_01`, `_02`, `_03` y `_04` aplicadas antes de habilitar la funcionalidad en Flutter; bootstrap las integra. El proceso scheduler debe estar activo para generar semanas recurrentes. No crear asignaciones duplicadas desde Flutter como alternativa al scheduler.

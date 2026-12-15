@@ -1,3 +1,11 @@
+## 1.59.0 — 2026-12-15
+
+- Anular asignaciones de tareas y vacíos desde el panel, con motivo obligatorio, responsable, fecha y revisión optimista. Cierra pausas y cronómetros, conserva evidencias y no altera tareas aprobadas.
+- Anulación terminal: no se reactiva al guardar la semana. Al quitar pendientes desde el planificador se exige motivo; una anulación individual conserva la recurrencia de otras fechas.
+- Las anuladas quedan fuera de cumplimiento/productividad. Vacíos libera los pallets asignados en el saldo del plan.
+- API: estado `cancelada`, campos `motivo_anulacion`, `anulada_at`, `anulada_por`; notificación `vacios_asignacion` y `tarea_diaria` con `accion:cancelada`.
+- Migración repetible `scripts/migrate_20261215_04_anular_asignaciones.py` integrada al bootstrap.
+
 ## 1.58.0 — 2026-12-15
 
 - Tareas diarias: catálogo, planificador semanal, repetición, seguimiento y revisión administrativa; persistencia completa en ocho tablas.

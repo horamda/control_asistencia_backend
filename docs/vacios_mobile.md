@@ -1,4 +1,4 @@
-# Clasificación de envases vacíos — contrato FichaYA 1.57.0
+# Clasificación de envases vacíos — contrato FichaYA 1.59.0
 
 ## Despliegue y alcance
 
@@ -210,3 +210,12 @@ Productividad = suma de pallets reales aprobados / suma de horas efectivas de es
 - Intentar operar/fotografías de otro empleado: 404.
 - Segundo inicio con otra tarea activa: 409; revisión antigua: 409.
 - Tarea aprobada: no permite nuevas acciones operativas.
+## Anulación administrativa (contrato 1.59.0)
+
+El estado `cancelada` es terminal y se muestra como **Anulada**. Solo el panel puede anular una asignación pendiente, en curso, pausada o finalizada sin aprobar, con motivo obligatorio. Las aprobadas no se pueden anular.
+
+Detalle y listado incluyen `motivo_anulacion`, `anulada_at` (ISO con zona) y `anulada_por` (usuario administrativo). Se cierra cualquier pausa abierta y el cronómetro activo; si ya había finalizado, se conserva `fin`. Si no comenzó, inicio/fin permanecen nulos. Fotos, cantidades, reportes y faltantes se conservan. La resolución administrativa de faltantes sigue disponible, pero el operario no puede ejecutar ni agregar reportes a una asignación anulada.
+
+La anulación libera la actividad del empleado, excluye la asignación de productividad/cumplimiento y del total asignado del plan. Los pallets vuelven al saldo sin asignar del mismo plan. No existe reactivación: una nueva asignación debe tener otro ID. Flutter debe deshabilitar las acciones, mostrar el motivo y refrescar al recibir 409 o una notificación `vacios_asignacion` con `accion:cancelada`, `asignacion_id` y `ruta:/vacios/{id}`. La bandeja unificada también devuelve `cancelada`.
+
+Requiere migración `scripts/migrate_20261215_04_anular_asignaciones.py`, incluida en bootstrap.

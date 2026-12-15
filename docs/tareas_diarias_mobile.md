@@ -1,4 +1,14 @@
-# Tareas diarias — contrato 1.58.0
+# Tareas diarias — contrato 1.59.0
+
+## Anulación administrativa (1.59.0)
+
+El panel permite **Anular asignación** con motivo obligatorio y permiso `editar`, desde pendiente, en curso, pausada, devuelta o finalizada sin aprobar. Una aprobada no se anula. La acción registra responsable, fecha, estado anterior y motivo; cierra la pausa y el cronómetro activos, conservando todos los intentos, fotos, observaciones y cantidades. Si estaba finalizada conserva su hora de cierre original; si nunca comenzó, inicio/fin siguen nulos.
+
+El detalle y listado incluyen `estado:cancelada`, `motivo_anulacion` (texto), `anulada_at` (fecha ISO con zona) y `anulada_por` (ID del usuario administrativo). Los registros históricos cancelados antes de esta migración pueden tener estos campos nulos. Flutter debe mostrar **Anulada**, el motivo y los tiempos congelados; deshabilitar ejecución y refrescar al recibir un 409 o la notificación `tarea_diaria` con `accion:cancelada`. La API mobile no permite anular.
+
+La anulación es definitiva, excluida del cumplimiento del empleado; el historial sigue visible. Para reasignar, crear otra asignación con ID nuevo. Guardar la semana no reactiva anuladas. Anular desde el detalle afecta solo esa ocurrencia y conserva los días de la recurrencia. Desmarcar o quitar pendientes en el planificador requiere un motivo común para ese guardado y modifica los días del plan. Los cambios concurrentes de la semana producen 409.
+
+Aplicar `scripts/migrate_20261215_04_anular_asignaciones.py` antes del despliegue (incluida también en bootstrap).
 
 El panel administra catálogo, planificación y revisión. Flutter implementará la recepción y ejecución; este cambio no modifica la aplicación Flutter.
 
@@ -12,7 +22,7 @@ El catálogo permite crear, editar y desactivar tareas, instrucciones, prioridad
 - Semanal: un día por fila y semana.
 - Mensual: elegir día del mes; si no existe, se utiliza el último día del mes.
 
-Cada fila del plan identifica empleado, tarea, lugar y cantidad opcional. Cada casilla marcada genera una asignación independiente con ID propio. Se permiten varias filas y tareas por empleado/día. Guardar nuevamente no duplica registros. No se crean ni reactivan asignaciones en fechas pasadas. Quitar una casilla cancela la asignación pendiente; las iniciadas o revisadas conservan su registro y no se pueden quitar. Los cambios usan revisión optimista: si otra persona guardó, recargar.
+Cada fila del plan identifica empleado, tarea, lugar y cantidad opcional. Cada casilla marcada genera una asignación independiente con ID propio. Se permiten varias filas y tareas por empleado/día. Guardar nuevamente no duplica registros. No se crean asignaciones en fechas pasadas ni se reactivan anuladas. Quitar una casilla anula la asignación pendiente con motivo obligatorio; las iniciadas o revisadas conservan su registro y se anulan individualmente desde el detalle, salvo las aprobadas. Los cambios usan revisión optimista: si otra persona guardó, recargar.
 
 La opción repetir genera la semana actual y la siguiente desde la última planificación, mediante el proceso existente `scripts/run_scheduler.py`. No reemplaza semanas ya guardadas. Para detenerla, desmarcar repetir en la última semana generada; revisar también las asignaciones futuras ya creadas. Copiar semana anterior prepara una propuesta que se confirma al guardar. Las copias excluyen empleados inactivos o trasladados y tareas inactivas. Las tareas mensuales se ubican en su fecha correspondiente; una semana sin esa fecha conserva la fila sin asignaciones.
 

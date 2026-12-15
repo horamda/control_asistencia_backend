@@ -1,6 +1,10 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.58.0
+Version de contrato: 1.59.0
+
+**Entrega para Flutter — Almacén:** [guía de implementación y verificación](fichaya_almacen_flutter.md), [tareas diarias](tareas_diarias_mobile.md), [clasificación de vacíos](vacios_mobile.md). Estos documentos cubren el contrato de Almacén; no asumir que sus rutas están incluidas en el OpenAPI general de versiones anteriores.
+
+- **Anulación de asignaciones (1.59.0):** tareas y vacíos incorporan estado terminal `cancelada`, `motivo_anulacion`, `anulada_at` y `anulada_por`. Solo el panel puede anular; Flutter muestra el motivo y bloquea la ejecución. Requiere migración `20261215_04_anular_asignaciones`. Ver [tareas](tareas_diarias_mobile.md) y [vacíos](vacios_mobile.md).
 
 - **Tareas diarias (1.58.0):** catálogo, planificador semanal administrativo, frecuencias diaria/semanal/mensual, tiempos, pausas y evidencias. API `/api/v1/mobile/tareas` y bandeja unificada con vacíos. Ver [contrato e integración Flutter](tareas_diarias_mobile.md). Flutter se implementa por separado.
 

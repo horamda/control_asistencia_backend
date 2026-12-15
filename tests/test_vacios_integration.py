@@ -53,6 +53,9 @@ def database(monkeypatch):
         db.commit()
         from scripts.migrate_20261215_03_tareas_diarias import migrate_cursor
         migrate_cursor(c)
+        from scripts.migrate_20261215_04_anular_asignaciones import migrate_cursor as migrate_cancellations
+        migrate_cancellations(c)
+        migrate_cancellations(c)
         db.commit()
         monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8))
         yield connect
@@ -216,7 +219,7 @@ def test_admin_permissions_and_csrf(monkeypatch):
     with client.session_transaction() as session:
         session['user_id'] = 99
     token = client.get('/token').text
-    for path in ['/planificar', '/motivos', '/motivos/1', '/asignaciones/1/revisar', '/asignaciones/1/operar/iniciar']:
+    for path in ['/planificar', '/motivos', '/motivos/1', '/asignaciones/1/revisar', '/asignaciones/1/anular', '/asignaciones/1/operar/iniciar']:
         assert client.post('/clasificacion-vacios' + path).status_code == 400
         assert client.post('/clasificacion-vacios' + path, data={'csrf_token': token}).status_code == 403
 
