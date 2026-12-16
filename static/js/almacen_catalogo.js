@@ -10,6 +10,10 @@
   const search = document.getElementById('catalog-search');
   const filter = document.getElementById('catalog-filter');
   const rows = [...document.querySelectorAll('[data-catalog-row]')];
+  const hourHost = document.getElementById('catalog-hours');
+  const hourEditor = hourHost ? window.FichaYaHorarios.create(hourHost, {
+    onChange: values => { form.elements.horarios.value = JSON.stringify(values); }
+  }) : null;
   const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
   let opener;
 
@@ -41,6 +45,10 @@
       if (item && item[field.name] != null) field.value = String(item[field.name]);
     });
     const readonly = Boolean(item) && dialog.dataset.canEdit !== '1';
+    if (hourEditor) {
+      hourEditor.set(item?.horarios || [], readonly);
+      form.elements.horarios.value = JSON.stringify(item?.horarios || []);
+    }
     fields.disabled = readonly;
     save.hidden = readonly;
     save.disabled = false;
@@ -59,6 +67,7 @@
   dialog.addEventListener('close', () => opener?.focus());
   form.elements.frecuencia?.addEventListener('change', frequency);
   form.addEventListener('submit', event => {
+    if (event.defaultPrevented) return;
     form.elements.nombre.value = form.elements.nombre.value.trim();
     if (!form.reportValidity()) { event.preventDefault(); return; }
     save.disabled = true;

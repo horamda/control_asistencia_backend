@@ -16,11 +16,11 @@
       <span id="catalog-count" aria-live="polite"></span>
     </div>
     <div class="table-responsive"><table class="concept-table">
-      <thead><tr><th scope="col">Tarea</th><th scope="col">Frecuencia</th><th scope="col">Foto obligatoria</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+      <thead><tr><th scope="col">Tarea</th><th scope="col">Periodicidad / horarios</th><th scope="col">Foto obligatoria</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
       <tbody>{% for r in rows %}
         <tr data-catalog-row data-name="{{ r.nombre }}" data-active="{{ r.activo }}">
           <td><strong>{{ r.nombre }}</strong></td>
-          <td>{{ r.periodicidad_descripcion }}</td>
+          <td>{{ r.periodicidad_descripcion }}<br><small>{{ r.horarios|join(' · ') if r.horarios else 'Sin horario' }}</small></td>
           <td>{{ 'Sí' if r.foto_requerida else 'No' }}</td>
           <td><span class="concept-badge {{ 'is-active' if r.activo else 'is-inactive' }}">{{ 'Activa' if r.activo else 'Inactiva' }}</span></td>
           <td class="concept-actions"><button type="button" class="concept-secondary" data-catalog-edit="{{ r.id }}" data-action="{{ url_for('tareas_web.edit_catalog', task_id=r.id) }}" aria-label="{{ 'Editar' if can_web('tareas_diarias','editar') else 'Ver' }} {{ r.nombre }}">{{ 'Editar' if can_web('tareas_diarias','editar') else 'Ver' }}</button></td>
@@ -46,6 +46,7 @@
         <label>Periodicidad<select name="frecuencia" data-catalog-field>{% for value in frecuencias %}<option value="{{ value }}">{{ value|capitalize }}</option>{% endfor %}</select></label>
         <label id="catalog-month-day" hidden>Día del mes<input type="number" min="1" max="31" name="dia_mes" data-catalog-field value="1"><small>Si el mes es más corto, se usa su último día.</small></label>
         <label id="catalog-reference-date" hidden>Fecha de referencia<input type="date" name="fecha_referencia" data-catalog-field><small id="catalog-reference-help">Primera fecha del ciclo. Si el mes es más corto, se usa su último día.</small></label>
+        <div class="almacen-wide"><strong>Horarios de ejecución (opcional)</strong><input type="hidden" name="horarios" value="[]"><div id="catalog-hours" class="td-hours-editor"></div><small>Ejemplo: 10:00, 15:00 y 18:00 generan tres ejecuciones por día asignado.</small></div>
         <label>Foto obligatoria al completar<select name="foto_requerida" data-catalog-field><option value="1">Sí</option><option value="0">No</option></select></label>
         <label>Unidad de cantidad (opcional)<input name="unidad" data-catalog-field maxlength="40" placeholder="Ej.: cajas, metros"></label>
         <label>Prioridad<select name="prioridad" data-catalog-field><option value="normal">Normal</option><option value="alta">Alta</option></select></label>
@@ -56,5 +57,6 @@
   </form>
 </dialog>
 <script type="application/json" id="catalog-data">{{ rows|tojson }}</script>
+<script src="{{ url_for('static', filename='js/tareas_horarios.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/almacen_catalogo.js') }}" defer></script>
 {% endblock %}

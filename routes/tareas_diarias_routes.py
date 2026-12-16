@@ -57,10 +57,12 @@ def assignments():
     with repo.transaction(read_only=True) as c:
         total = repo.one(c, f'SELECT COUNT(*) n FROM td_asignaciones WHERE {clause}', tuple(args))['n']
         rows = repo.all_rows(c, f'''SELECT id,empleado_id,tarea_nombre,fecha,lugar,cantidad,unidad,prioridad,estado,
-            visto_at,inicio,fin,revision,foto_requerida,resultado,motivo_anulacion,anulada_at,anulada_por FROM td_asignaciones WHERE {clause}
-            ORDER BY fecha DESC,id DESC LIMIT 30 OFFSET %s''', (*args, (page - 1) * 30))
+            visto_at,inicio,fin,revision,foto_requerida,resultado,motivo_anulacion,anulada_at,anulada_por,hora_programada FROM td_asignaciones WHERE {clause}
+            ORDER BY fecha DESC,hora_programada IS NULL,hora_programada,id DESC LIMIT 30 OFFSET %s''', (*args, (page - 1) * 30))
         active = repo.one(c, "SELECT id FROM td_asignaciones WHERE empresa_id=%s AND empleado_id=%s AND estado IN ('en_curso','pausada')", (emp['empresa_id'], emp['id']))
         bottles = repo.one(c, "SELECT id FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s AND estado IN ('en_curso','pausada')", (emp['empresa_id'], emp['id']))
+    for row in rows:
+        row.update(service.schedule_metadata(row))
     return jsonify(serialize(dict(items=rows, total=total, page=page, per_page=30,
         activa_id=active['id'] if active else None, vacios_activa_id=bottles['id'] if bottles else None, fecha_servidor=service.now_local())))
 
@@ -83,18 +85,19 @@ def inbox():
     if start > end or (end - start).days > 366:
         raise service.Error('Rango de fechas inválido (máximo 366 días de diferencia).')
     args = (emp['empresa_id'], emp['id'], start, end)
-    sql = '''SELECT id,'tareas' modulo,tarea_nombre titulo,fecha,estado,revision FROM td_asignaciones
+    sql = '''SELECT id,'tareas' modulo,tarea_nombre titulo,fecha,estado,revision,hora_programada FROM td_asignaciones
         WHERE empresa_id=%s AND empleado_id=%s AND fecha BETWEEN %s AND %s
         UNION ALL SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',t.pallets_asignados,' pallets') titulo,
-        p.fecha,t.estado,t.revision FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id
+        p.fecha,t.estado,t.revision,NULL hora_programada FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id
         WHERE t.empresa_id=%s AND t.empleado_id=%s AND p.fecha BETWEEN %s AND %s'''
     with repo.transaction(read_only=True) as c:
         total = repo.one(c, 'SELECT COUNT(*) n FROM (' + sql + ') bandeja', (*args, *args))['n']
-        rows = repo.all_rows(c, 'SELECT * FROM (' + sql + ') bandeja ORDER BY fecha DESC,modulo,id DESC LIMIT 30 OFFSET %s', (*args, *args, (page - 1) * 30))
+        rows = repo.all_rows(c, 'SELECT * FROM (' + sql + ') bandeja ORDER BY fecha DESC,hora_programada IS NULL,hora_programada,modulo,id DESC LIMIT 30 OFFSET %s', (*args, *args, (page - 1) * 30))
         active = repo.all_rows(c, """SELECT id,'tareas' modulo FROM td_asignaciones WHERE empresa_id=%s AND empleado_id=%s
             AND estado IN ('en_curso','pausada') UNION ALL SELECT id,'vacios' modulo FROM cv_tareas WHERE empresa_id=%s
             AND empleado_id=%s AND estado IN ('en_curso','pausada')""", (emp['empresa_id'], emp['id'], emp['empresa_id'], emp['id']))
     for row in rows:
+        row.update(service.schedule_metadata(row))
         row['url'] = f"/api/v1/mobile/{row['modulo']}/asignaciones/{row['id']}"
     return jsonify(serialize(dict(items=rows, total=total, page=page, per_page=30, activa=active[0] if active else None,
                                   fecha_servidor=service.now_local())))

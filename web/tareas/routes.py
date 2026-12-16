@@ -49,7 +49,7 @@ def index():
         extra = ' AND a.sucursal_id=%s' if branch else ''
         args = (company, start, end, branch) if branch else (company, start, end)
         rows = repo.all_rows(c, '''SELECT a.*,s.nombre sucursal_nombre FROM td_asignaciones a JOIN sucursales s ON s.id=a.sucursal_id
-            WHERE a.empresa_id=%s AND a.fecha BETWEEN %s AND %s''' + extra + ' ORDER BY a.fecha DESC,a.id DESC', args)
+            WHERE a.empresa_id=%s AND a.fecha BETWEEN %s AND %s''' + extra + ' ORDER BY a.fecha DESC,a.hora_programada IS NULL,a.hora_programada,a.id DESC', args)
         pauses = repo.all_rows(c, '''SELECT p.* FROM td_pausas p JOIN td_asignaciones a ON a.id=p.asignacion_id
             WHERE a.empresa_id=%s AND a.fecha BETWEEN %s AND %s''' + extra, args)
         branches = repo.all_rows(c, 'SELECT id,nombre FROM sucursales WHERE empresa_id=%s ORDER BY nombre', (company,))
@@ -59,6 +59,8 @@ def index():
     groups = {}
     counts = defaultdict(int)
     for task in rows:
+        task.update(service.schedule_metadata(task))
+        counts['atrasadas'] += task['atrasada']
         counts[task['estado']] += 1
         if task['estado'] == 'cancelada':
             continue
@@ -92,7 +94,7 @@ def planner():
             raise service.Error('No se pudo leer la grilla. Recargue el planificador.')
         service.save_week(company, session['user_id'], branch, week, request.form.get('revision'), rows,
                           request.form.get('repetir') == '1', cancellation_reason=request.form.get('motivo_anulacion', ''))
-        flash('Semana guardada. Cada casilla marcada tiene su asignación individual.', 'success')
+        flash('Semana guardada. Cada día y horario tiene su asignación individual.', 'success')
         return redirect(url_for('tareas_web.planner', empresa_id=company, sucursal_id=branch, semana=week))
     detail = service.week_detail(company, branch, week)
     if request.args.get('copiar') == 'anterior':
@@ -101,6 +103,7 @@ def planner():
         detail['filas'] = service.copy_rows(company, branch, week - timedelta(days=7), week)
     task_by_id = {t['id']: t for t in tasks}
     for item in tasks + detail['filas']:
+        item['horarios'] = service.parse_hours(item.get('horarios'))
         config = item if item.get('frecuencia') else task_by_id[item['catalogo_id']]
         item['dias_habilitados'] = service.period_days(week, config['frecuencia'], config['dia_mes'], config['fecha_referencia'])
         item['periodicidad_descripcion'] = service.period_description(config)
@@ -120,6 +123,7 @@ def catalog():
         rows = repo.all_rows(c, 'SELECT * FROM td_catalogo WHERE empresa_id=%s ORDER BY nombre', (company,))
     selected_id = request.args.get('tarea_id', type=int)
     for item in rows:
+        item['horarios'] = service.parse_hours(item.get('horarios'))
         item['periodicidad_descripcion'] = service.period_description(item)
     rows = serialize(rows)
     selected = next((r for r in rows if r['id'] == selected_id), None) if selected_id else None

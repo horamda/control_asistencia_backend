@@ -3,7 +3,8 @@ import calendar
 import hashlib
 import json
 import logging
-from datetime import timedelta
+import re
+from datetime import datetime, time, timedelta
 from uuid import UUID, uuid4
 
 from repositories import tareas_diarias_repository as repo
@@ -15,6 +16,31 @@ FRECUENCIAS = ('diaria', 'semanal', 'quincenal', 'mensual', 'bimestral', 'trimes
 MESES_POR_PERIODO = {'mensual': 1, 'bimestral': 2, 'trimestral': 3, 'semestral': 6, 'anual': 12}
 CON_REFERENCIA = ('quincenal', 'bimestral', 'trimestral', 'semestral', 'anual')
 DIAS = ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
+MAX_HORARIOS = 24
+
+
+def parse_hours(value):
+    if value is None or value == '':
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (ValueError, TypeError):
+            raise Error('Horarios inválidos. Use una lista de horas HH:MM.')
+    if not isinstance(value, list) or len(value) > MAX_HORARIOS:
+        raise Error(f'Agregue hasta {MAX_HORARIOS} horarios por tarea.')
+    if any(not isinstance(hour, str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', hour) for hour in value):
+        raise Error('Cada horario debe tener formato HH:MM, entre 00:00 y 23:59.')
+    if len(value) != len(set(value)):
+        raise Error('No repita horarios dentro de la misma tarea.')
+    return sorted(value)
+
+
+def schedule_metadata(task, now=None):
+    hour = task.get('hora_programada')
+    scheduled = datetime.combine(task['fecha'], time.fromisoformat(hour)) if hour else None
+    return dict(hora_programada=hour, programada_at=scheduled,
+                atrasada=bool(scheduled and task['estado'] in ('pendiente', 'devuelta') and (now or now_local()) > scheduled))
 
 
 def monday(value):
@@ -31,8 +57,9 @@ def audit(c, company, entity, entity_id, actor, action, data, *, employee=False,
 def notify(c, task, action):
     from services.push_service import encolar
     encolar(c, task['empresa_id'], [task['empleado_id']], 'tarea_diaria', 'Tareas de FichaYA',
-            f"{task['tarea_nombre']} · {task['fecha']}: {action}",
-            {'asignacion_id': task['id'], 'ruta': f"/tareas/{task['id']}", 'accion': action},
+            f"{task['tarea_nombre']} · {task['fecha']} {task.get('hora_programada') or 'sin horario'}: {action}",
+            {'asignacion_id': task['id'], 'ruta': f"/tareas/{task['id']}", 'accion': action,
+             'hora_programada': task.get('hora_programada') or ''},
             f"td:{task['id']}:{task['revision']}:{action}")
 
 
@@ -53,6 +80,8 @@ def save_catalog(company, actor, data, task_id=None):
         raise Error('Prioridad inválida.')
     values = dict(nombre=name, instrucciones=instructions, frecuencia=frequency, dia_mes=month_day, fecha_referencia=reference,
                   unidad=unit, foto_requerida=photo, activo=active, prioridad=priority)
+    if 'horarios' in data or not task_id:
+        values['horarios'] = json.dumps(parse_hours(data.get('horarios')))
     with repo.transaction() as c:
         if task_id:
             old = repo.one(c, 'SELECT * FROM td_catalogo WHERE id=%s AND empresa_id=%s FOR UPDATE', (task_id, company))
@@ -116,15 +145,16 @@ def week_detail(company, branch, week):
     with repo.transaction(read_only=True) as c:
         plan = repo.one(c, 'SELECT * FROM td_planes WHERE empresa_id=%s AND sucursal_id=%s AND semana=%s', (company, branch, week))
         rows = repo.all_rows(c, 'SELECT * FROM td_filas WHERE plan_id=%s AND activo=1 ORDER BY id', (plan['id'],)) if plan else []
-        tasks = repo.all_rows(c, '''SELECT a.id,a.fila_id,a.fecha,a.estado,a.unidad FROM td_asignaciones a
-            JOIN td_filas f ON f.id=a.fila_id WHERE f.plan_id=%s''', (plan['id'],)) if plan else []
+        tasks = repo.all_rows(c, '''SELECT a.id,a.fila_id,a.fecha,a.estado,a.unidad,a.hora_programada FROM td_asignaciones a
+            JOIN td_filas f ON f.id=a.fila_id WHERE f.plan_id=%s ORDER BY a.fecha,a.hora_programada,a.id''', (plan['id'],)) if plan else []
         history = repo.all_rows(c, "SELECT * FROM td_auditoria WHERE empresa_id=%s AND entidad='plan' AND entidad_id=%s ORDER BY id DESC LIMIT 50", (company, plan['id'])) if plan else []
     for row in rows:
+        row['horarios'] = parse_hours(row['horarios'])
         previous = next((t for t in tasks if t['fila_id'] == row['id']), None)
         if previous:
             row['unidad'] = previous['unidad']
         row['dias'] = [i for i in range(7) if row['dias'] & (1 << i)]
-        row['registros'] = [{'id': t['id'], 'dia': (t['fecha'] - week).days, 'estado': t['estado']}
+        row['registros'] = [{'id': t['id'], 'dia': (t['fecha'] - week).days, 'estado': t['estado'], 'hora_programada': t['hora_programada']}
                             for t in tasks if t['fila_id'] == row['id']]
     return {'plan': plan, 'filas': rows, 'historial': history, 'semana': week, 'revision': plan['revision'] if plan else 0}
 
@@ -162,7 +192,17 @@ def cancel(company, actor, task_id, data):
 
 
 def _sync_assignment(c, company, branch, row, employee, catalog, day, selected, actor, cancellation_reason):
-    task = repo.one(c, 'SELECT * FROM td_asignaciones WHERE fila_id=%s AND fecha=%s FOR UPDATE', (row['id'], day))
+    existing = repo.all_rows(c, 'SELECT * FROM td_asignaciones WHERE fila_id=%s AND fecha=%s ORDER BY id FOR UPDATE', (row['id'], day))
+    by_hour = {task['hora_programada']: task for task in existing}
+    desired = (row['horarios'] or [None]) if selected else []
+    for task in existing:
+        if task['hora_programada'] not in desired:
+            _sync_occurrence(c, company, branch, row, employee, catalog, day, False, actor, cancellation_reason, task['hora_programada'], task)
+    for hour in desired:
+        _sync_occurrence(c, company, branch, row, employee, catalog, day, True, actor, cancellation_reason, hour, by_hour.get(hour))
+
+
+def _sync_occurrence(c, company, branch, row, employee, catalog, day, selected, actor, cancellation_reason, hour, task):
     if not selected:
         if task and task['estado'] != 'cancelada':
             if task['estado'] != 'pendiente':
@@ -186,13 +226,15 @@ def _sync_assignment(c, company, branch, row, employee, catalog, day, selected, 
         return
     if day < now_local().date():
         raise Error('No se pueden crear nuevas asignaciones para días pasados.')
+    if not catalog['activo']:
+        raise Error('No se generan nuevas asignaciones de una tarea inactiva.')
     task_id = repo.insert(c, 'td_asignaciones', dict(empresa_id=company, sucursal_id=branch, fila_id=row['id'],
         empleado_id=employee['id'], catalogo_id=catalog['id'], empleado_nombre=f"{employee['apellido']} {employee['nombre']}",
-        tarea_nombre=catalog['nombre'], instrucciones=catalog['instrucciones'], fecha=day, lugar=row['lugar'],
+        tarea_nombre=catalog['nombre'], instrucciones=catalog['instrucciones'], fecha=day, hora_programada=hour, lugar=row['lugar'],
         cantidad=row['cantidad'], unidad=catalog['unidad'], foto_requerida=catalog['foto_requerida'], prioridad=catalog['prioridad']))
-    audit(c, company, 'asignacion', task_id, actor, 'asignar', {'fila_id': row['id'], 'fecha': day, 'empleado_id': employee['id']})
+    audit(c, company, 'asignacion', task_id, actor, 'asignar', {'fila_id': row['id'], 'fecha': day, 'hora_programada': hour, 'empleado_id': employee['id']})
     notify(c, {'id': task_id, 'empresa_id': company, 'empleado_id': employee['id'], 'tarea_nombre': catalog['nombre'],
-               'fecha': day, 'revision': 0}, 'asignada')
+               'fecha': day, 'hora_programada': hour, 'revision': 0}, 'asignada')
 
 
 def save_week(company, actor, branch, week, revision, rows, repeat=False, *, only_if_missing=False, cancellation_reason=''):
@@ -218,6 +260,7 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
         days = sorted({integer(d, 'Día', 0, 6) for d in days})
         parsed.append(dict(clave=key, empleado_id=integer(data.get('empleado_id'), 'Empleado', 1),
             catalogo_id=integer(data.get('catalogo_id'), 'Tarea', 1), dias=days,
+            horarios=parse_hours(data['horarios']) if 'horarios' in data else None,
             lugar=text_field(data, 'lugar', 200, False),
             cantidad=integer(data['cantidad'], 'Cantidad', 1) if data.get('cantidad') not in ('', None) else None))
     with repo.transaction() as c:
@@ -232,6 +275,7 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
             raise Error('Otra persona modificó esta semana. Recargue antes de guardar.', 409)
         old_rows = repo.all_rows(c, 'SELECT * FROM td_filas WHERE plan_id=%s', (plan['id'],))
         old_by_key = {r['clave']: r for r in old_rows}
+        occurrence_count = 0
         for row in parsed:
             old = old_by_key.get(row['clave'])
             if old and (old['empleado_id'], old['catalogo_id']) != (row['empleado_id'], row['catalogo_id']):
@@ -241,7 +285,12 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
             employee_available = employee and employee['activo'] and employee['sucursal_id'] == branch
             if not employee or not catalog or (not old and (not catalog['activo'] or not employee_available)):
                 raise Error('Seleccione empleados activos de la sucursal y tareas habilitadas.')
-            if old and not employee_available and (sum(1 << d for d in row['dias']) != old['dias'] or row['lugar'] != old['lugar'] or row['cantidad'] != old['cantidad']):
+            if row['horarios'] is None:
+                row['horarios'] = parse_hours(old['horarios'] if old else catalog['horarios'])
+            occurrence_count += len(row['dias']) * max(1, len(row['horarios']))
+            if occurrence_count > 2000:
+                raise Error('La semana admite hasta 2000 ejecuciones. Reduzca filas, días u horarios.')
+            if old and not employee_available and (sum(1 << d for d in row['dias']) != old['dias'] or row['lugar'] != old['lugar'] or row['cantidad'] != old['cantidad'] or row['horarios'] != parse_hours(old['horarios'])):
                 raise Error('Un empleado dado de baja o trasladado solo conserva sus registros existentes. Quite la fila para cancelar pendientes.')
             frequency, month_day = (old['frecuencia'], old['dia_mes']) if old else (catalog['frecuencia'], catalog['dia_mes'])
             reference = old['fecha_referencia'] if old else catalog['fecha_referencia']
@@ -250,10 +299,10 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
             if any(d not in period_days(week, frequency, month_day, reference) for d in row['dias']):
                 raise Error(f"{catalog['nombre']}: los días marcados no corresponden a su periodicidad.")
             mask = sum(1 << d for d in row['dias'])
-            values = dict(dias=mask, lugar=row['lugar'], cantidad=row['cantidad'], activo=1)
+            values = dict(dias=mask, lugar=row['lugar'], cantidad=row['cantidad'], horarios=json.dumps(row['horarios']), activo=1)
             if old:
                 row['id'] = old['id']
-                c.execute('UPDATE td_filas SET dias=%s,lugar=%s,cantidad=%s,activo=1 WHERE id=%s', (mask, row['lugar'], row['cantidad'], old['id']))
+                c.execute('UPDATE td_filas SET dias=%s,lugar=%s,cantidad=%s,horarios=%s,activo=1 WHERE id=%s', (mask, row['lugar'], row['cantidad'], values['horarios'], old['id']))
             else:
                 row['id'] = repo.insert(c, 'td_filas', dict(plan_id=plan['id'], clave=row['clave'], empleado_id=row['empleado_id'],
                     catalogo_id=row['catalogo_id'], frecuencia=frequency, dia_mes=month_day, fecha_referencia=reference, **values))
@@ -287,6 +336,7 @@ def copy_rows(company, branch, source_week, target_week):
         if catalog['frecuencia'] == 'semanal':
             days = days[:1]
         result.append(dict(clave=str(uuid4()), empleado_id=row['empleado_id'], catalogo_id=row['catalogo_id'],
+                           horarios=row['horarios'],
                            lugar=row['lugar'], cantidad=row['cantidad'], dias=[d for d in days if target_week + timedelta(days=d) >= now_local().date()]))
     return result
 
@@ -330,6 +380,8 @@ def detail(task_id, company, employee=None):
         if employee is None:
             task['historial'] = repo.all_rows(c, "SELECT * FROM td_auditoria WHERE empresa_id=%s AND entidad='asignacion' AND entidad_id=%s ORDER BY id", (company, task_id))
     task['metricas'] = metrics(task, task['pausas'])
+    task.pop('horario_clave', None)
+    task.update(schedule_metadata(task))
     task['fecha_servidor'] = now_local()
     return task
 

@@ -14,7 +14,7 @@
     <input type="hidden" name="revision" value="{{ task.revision }}">
     <header><h3 id="assignment-cancel-title">Anular asignación #{{ task.id }}</h3><button type="button" class="concept-secondary" data-cancel-close aria-label="Cerrar formulario">×</button></header>
     <div class="concept-dialog-body">
-      <p><strong>{{ task.empleado_nombre }}</strong> · {{ task.fecha }}</p>
+      <p><strong>{{ task.empleado_nombre }}</strong> · {{ task.fecha }}{% if task.hora_programada %} · {{ task.hora_programada }}{% endif %}</p>
       <p>{{ task.tarea_nombre if cancel_module == 'tareas_diarias' else 'Clasificación de vacíos' }}</p>
       <div class="almacen-fields"><label class="almacen-wide">Motivo de anulación<textarea name="motivo" maxlength="2000" rows="4" required autofocus></textarea></label></div>
       <p class="cv-muted">Se detendrá el cronómetro si está activo y se avisará al empleado. Los tiempos, pausas y evidencias se conservarán. Esta asignación no se podrá reactivar.</p>

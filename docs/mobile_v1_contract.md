@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.60.0
+Version de contrato: 1.61.0
+
+- **Varias ejecuciones diarias por horario (1.61.0):** cada horario de una tarea genera una asignación independiente. Listado, detalle y bandeja unificada incorporan `hora_programada`, `programada_at` y `atrasada`. Las tareas sin horario siguen vigentes. El cronómetro se inicia con la acción del empleado. Ver [guía Flutter](fichaya_almacen_flutter.md#horarios-y-varias-ejecuciones-del-mismo-día-1610).
 
 - **Periodicidad de tareas (1.60.0):** diaria, semanal, quincenal, mensual, bimestral, trimestral, semestral y anual. Quincenal: cada 15 días; domingo pasa al lunes siguiente, conservando la fecha de referencia. La planificación se calcula en el servidor; Flutter sigue recibiendo asignaciones concretas, sin nuevos endpoints de ejecución. Ver [guía de entrega](fichaya_almacen_flutter.md).
 

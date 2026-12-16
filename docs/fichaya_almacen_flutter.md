@@ -1,13 +1,13 @@
 # FichaYA — entrega del módulo Almacén a Flutter
 
-Contrato **1.60.0**, 16/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
+Contrato **1.61.0**, 16/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
 
 ## Responsabilidades
 
 | Panel administrativo | App del empleado |
 | --- | --- |
 | Catálogo de tareas: nombre, instrucciones, periodicidad, día del mes o fecha de referencia, prioridad, unidad y foto requerida | Consulta sus asignaciones e instrucciones |
-| Planificador semanal por empleado, tarea y días; cada casilla crea su propio registro | Ve varias asignaciones en el mismo día, cada una con su ID |
+| Planificador semanal por empleado, tarea, días y horarios; cada combinación día/hora crea su propio registro | Ve varias ejecuciones de una tarea el mismo día, cada una con su ID |
 | Planificación de vacíos: fecha, pallets totales y cantidad asignada a cada operario | Informa tipo de envases, cantidades efectivamente clasificadas y reportes de origen/faltantes |
 | CRUD de motivos de pausa compartidos | Selecciona motivo y escribe observación cuando se requiere |
 | Seguimiento, productividad, aprobación, devolución de tareas y anulación con motivo | Inicia, pausa, reanuda, adjunta evidencia y finaliza |
@@ -26,6 +26,28 @@ Periodicidades: diaria, semanal, quincenal, mensual, bimestral, trimestral, seme
 6. **Cierre:** cantidades reales/resultado y observación; reemplazar el estado local con la respuesta del servidor.
 
 Usar identidad compuesta `(modulo,id)`, nunca empleado+fecha ni solamente ID en la bandeja unificada. Una tarea y una clasificación pueden tener el mismo número. Mantener el diseño y la paleta de la app Flutter existente.
+
+## Horarios y varias ejecuciones del mismo día (1.61.0)
+
+Una tarea puede asignarse a las 10:00, 15:00 y 18:00 del mismo día. Flutter recibirá tres IDs independientes; no debe crear esas ejecuciones por su cuenta ni compartir entre ellas el cronómetro, los adjuntos o el resultado. El supervisor establece los horarios en el panel y puede repartirlos entre empleados.
+
+Los listados de tareas, sus detalles y la bandeja unificada incluyen `hora_programada` (`HH:MM`/null), `programada_at` (ISO con zona/null) y `atrasada` (boolean). Ejemplo abreviado a las 12:00:
+
+```json
+[
+  {"id": 101, "modulo": "tareas", "titulo": "Limpieza de baños", "fecha": "2026-12-16", "hora_programada": "10:00", "programada_at": "2026-12-16T10:00:00-03:00", "estado": "pendiente", "atrasada": true},
+  {"id": 102, "modulo": "tareas", "titulo": "Limpieza de baños", "fecha": "2026-12-16", "hora_programada": "15:00", "programada_at": "2026-12-16T15:00:00-03:00", "estado": "pendiente", "atrasada": false},
+  {"id": 103, "modulo": "tareas", "titulo": "Limpieza de baños", "fecha": "2026-12-16", "hora_programada": "18:00", "programada_at": "2026-12-16T18:00:00-03:00", "estado": "pendiente", "atrasada": false}
+]
+```
+
+Mostrar la hora programada junto al nombre/fecha y separada de los horarios reales. Sin hora, mostrar **Sin horario**. El orden del servidor es fecha descendente, horas ascendentes dentro de cada fecha y sin horario al final. Los totales cuentan ejecuciones. `atrasada` solo indica pendiente/devuelta cuya hora ya pasó; no es un estado ni una sanción automática.
+
+El empleado inicia explícitamente; llegar a la hora no inicia el reloj. Se permite comenzar antes de la hora dentro del día asignado, manteniendo la exclusión de una sola actividad activa/pausada entre tareas y vacíos. No se agregan recordatorios automáticos por horario.
+
+Una anulación o devolución aplica a una ejecución, no al conjunto del día. Cambiar un horario pendiente desde web anula el anterior y crea un nuevo ID; Flutter debe refrescar la bandeja y no trasladar archivos/reintentos al nuevo registro. Las fotos de la ejecución de las 10:00 no cumplen la evidencia exigida a las 15:00. Los registros históricos siguen vigentes con hora null.
+
+La notificación `tarea_diaria` incorpora `hora_programada` como string (`""` si no tiene horario). Usar siempre `asignacion_id` para abrir el detalle. Vacíos no agrega horarios: sus ítems de bandeja unificada muestran hora y fecha programada null, atraso false.
 
 ## Endpoints
 
@@ -157,6 +179,7 @@ Errores `{"error":"mensaje"}`: 400 validación, 401 sesión inválida, 403 no ha
 Antes de publicar Flutter comprobar:
 
 - Varias asignaciones del mismo empleado/día y coincidencia de IDs entre módulos sin sobrescritura.
+- Tres horarios de la misma tarea en el día, orden correcto, evidencias y cierres independientes, indicador de atraso y compatibilidad con tareas sin horario.
 - Inicio bloqueado para fechas futuras y para una segunda actividad mientras otra esté activa/pausada.
 - Motivo obligatorio, observación condicional, recuperación del reloj al cerrar/reabrir la app.
 - Faltantes con foto, observaciones opcionalmente fotografiadas y orígenes diferentes por reporte.
@@ -166,4 +189,4 @@ Antes de publicar Flutter comprobar:
 - Estado anulado visible en historial, fotos preservadas, ausencia de acciones de anulación o asignación en mobile.
 - Navegación desde ambas notificaciones y consultas de fotos privadas con sesión vigente.
 
-Backend: migraciones `20261215_01`, `_02`, `_03`, `_04` y `20261216_01_tareas_periodicidad` aplicadas antes de habilitar la funcionalidad en Flutter; bootstrap las integra. El proceso scheduler debe estar activo para generar semanas recurrentes. No crear asignaciones duplicadas desde Flutter como alternativa al scheduler.
+Backend: migraciones `20261215_01`, `_02`, `_03`, `_04`, `20261216_01_tareas_periodicidad` y `20261216_02_tareas_horarios` aplicadas antes de habilitar la funcionalidad en Flutter; bootstrap las integra. El proceso scheduler debe estar activo para generar semanas recurrentes. No crear asignaciones duplicadas desde Flutter como alternativa al scheduler.

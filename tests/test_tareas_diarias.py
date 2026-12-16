@@ -518,3 +518,133 @@ def test_admin_periodicity_dates_are_iso_and_use_plan_snapshot(daily_db,monkeypa
         assert f'value="{frequency}"' in response.text
     catalog_data=json.loads(re.search(r'id="catalog-data">(.*?)</script>',response.text,re.S).group(1))
     assert next(t for t in catalog_data if t['id']==task_id)['fecha_referencia']=='2026-12-20'
+
+
+@pytest.mark.parametrize('value', [['24:00'], ['9:00'], ['10:60'], ['10:00:00'], ['10:00','10:00'], [''], [None], {}, '10:00', ['00:00']*25])
+def test_invalid_execution_hours(value):
+    with pytest.raises(s.Error):
+        s.parse_hours(value)
+
+
+def test_three_daily_times_are_independent_and_save_does_not_duplicate(daily_db):
+    task_id=catalog(horarios=['18:00','10:00','15:00'])
+    rows=[row(task_id)]
+    s.save_week(1,99,1,'2026-12-14',0,rows)
+    assigned=tasks()
+    assert [t['hora_programada'] for t in assigned]==['10:00','15:00','18:00']
+    assert len({t['id'] for t in assigned})==3
+    detail=s.week_detail(1,1,'2026-12-14')
+    assert detail['filas'][0]['horarios']==['10:00','15:00','18:00']
+    assert len(detail['filas'][0]['registros'])==3
+    s.save_week(1,99,1,'2026-12-14',1,rows)
+    assert [t['id'] for t in tasks()]==[t['id'] for t in assigned]
+    with repo.transaction() as c:
+        assert repo.one(c,"SELECT COUNT(*) n FROM empleado_notificaciones WHERE tipo='tarea_diaria'")['n']==3
+
+
+def test_schedule_overrides_split_employees_and_repeat_preserves_hours(daily_db,monkeypatch):
+    tid=catalog(horarios=['10:00','15:00','18:00'])
+    rows=[row(tid,horarios=['10:00','18:00']),row(tid,employee=11,horarios=['15:00'])]
+    s.save_week(1,99,1,'2026-12-14',0,rows,True)
+    assert [(t['empleado_id'],t['hora_programada']) for t in tasks()]==[(10,'10:00'),(10,'18:00'),(11,'15:00')]
+    with repo.transaction() as c:
+        definition=repo.one(c,'SELECT * FROM td_catalogo WHERE id=%s',(tid,))
+    s.save_catalog(1,99,dict(definition,horarios=['08:00']),tid)
+    monkeypatch.setattr(s,'now_local',lambda:datetime(2026,12,21,8))
+    s.generate_recurring()
+    copied=s.week_detail(1,1,'2026-12-21')
+    assert [r['horarios'] for r in copied['filas']]==[['10:00','18:00'],['15:00']]
+    assert sum(len(r['registros']) for r in copied['filas'])==3
+
+
+def test_change_pending_time_cancels_old_with_reason_and_started_is_protected(daily_db):
+    tid=catalog(horarios=['10:00','15:00','18:00'],foto_requerida=0)
+    rows=[row(tid)]
+    s.save_week(1,99,1,'2026-12-14',0,rows)
+    original=tasks()
+    rows[0]['horarios']=['10:00','16:00','18:00']
+    with pytest.raises(s.Error):
+        s.save_week(1,99,1,'2026-12-14',1,rows)
+    assert len(tasks())==3 and tasks()[1]['estado']=='pendiente'
+    s.save_week(1,99,1,'2026-12-14',1,rows,cancellation_reason='Cambio de turno')
+    updated=tasks()
+    assert len(updated)==4 and updated[1]['estado']=='cancelada'
+    assert updated[1]['motivo_anulacion']=='Cambio de turno'
+    assert updated[3]['hora_programada']=='16:00'
+    s.command(1,10,original[0]['id'],'iniciar',payload(0))
+    rows[0]['horarios']=['11:00','16:00','18:00']
+    with pytest.raises(s.Error,match='iniciada'):
+        s.save_week(1,99,1,'2026-12-14',2,rows,cancellation_reason='No debe cambiar la iniciada')
+    assert len(tasks())==4 and tasks()[0]['hora_programada']=='10:00'
+
+
+def test_cancel_one_time_keeps_other_occurrences_and_execution_separate(daily_db):
+    tid=catalog(horarios=['10:00','15:00','18:00'])
+    rows=[row(tid)]
+    s.save_week(1,99,1,'2026-12-14',0,rows)
+    first,second,third=tasks()
+    s.cancel(1,99,second['id'],{'revision':0,'motivo':'No se necesita esta limpieza'})
+    s.save_week(1,99,1,'2026-12-14',2,rows)
+    assert [t['estado'] for t in tasks()]==['pendiente','cancelada','pendiente']
+    s.command(1,10,first['id'],'iniciar',payload(0))
+    s.command(1,10,first['id'],'evidencia',payload(1,observacion='Primera limpieza'),[photo()])
+    with pytest.raises(s.Error,match='activa'):
+        s.command(1,10,third['id'],'iniciar',payload(0))
+    s.command(1,10,first['id'],'finalizar',payload(2))
+    s.command(1,10,third['id'],'iniciar',payload(0))
+    with pytest.raises(s.Error,match='foto'):
+        s.command(1,10,third['id'],'finalizar',payload(1))
+    assert len(s.detail(first['id'],1)['evidencias'])==1
+    assert s.detail(third['id'],1)['evidencias']==[]
+
+
+def test_untimed_and_midnight_are_distinct_and_new_hours_do_not_backfill(daily_db):
+    tid=catalog(horarios=['00:00'])
+    rows=[row(tid,horarios=[]),row(tid,employee=11)]
+    s.save_week(1,99,1,'2026-12-14',0,rows)
+    assert [t['hora_programada'] for t in tasks()]==[None,'00:00']
+    assert s.detail(tasks()[0]['id'],1)['programada_at'] is None
+    assert s.detail(tasks()[1]['id'],1)['programada_at']==datetime(2026,12,15,0,0)
+    with pytest.raises(s.Error,match='pasados'):
+        s.save_week(1,99,1,'2026-12-14',1,[row(tid,[0])],cancellation_reason='Cambio')
+    assert len(tasks())==2
+
+
+def test_mobile_scheduled_fields_order_and_lateness(daily_db,monkeypatch):
+    s.save_week(1,99,1,'2026-12-14',0,[row(catalog(horarios=['18:00','10:00','15:00'])),row(catalog())])
+    monkeypatch.setattr(s,'now_local',lambda:datetime(2026,12,15,12))
+    app=Flask(__name__); app.register_blueprint(mobile.tareas_mobile_bp)
+    monkeypatch.setattr(jwt,'verificar_token',lambda token:{'empleado_id':int(token)})
+    from routes import carga_routes
+    monkeypatch.setattr(carga_routes,'get_by_id',lambda eid:{'id':eid,'empresa_id':1,'activo':1})
+    client=app.test_client(); headers={'Authorization':'Bearer 10'}; base='/api/v1/mobile/tareas'
+    listing=client.get(base+'/asignaciones',headers=headers).json
+    assert [t['hora_programada'] for t in listing['items']]==['10:00','15:00','18:00',None]
+    assert [t['atrasada'] for t in listing['items']]==[True,False,False,False]
+    assert listing['items'][0]['programada_at']=='2026-12-15T10:00:00-03:00'
+    task_id=listing['items'][0]['id']
+    detail=client.get(f'{base}/asignaciones/{task_id}',headers=headers).json
+    assert detail['hora_programada']=='10:00' and detail['atrasada']
+    assert 'horario_clave' not in detail
+    s.cancel(1,99,task_id,{'revision':0,'motivo':'Cancelada'})
+    assert not s.detail(task_id,1)['atrasada']
+    vacios_plan([(10,1)])
+    inbox=client.get(base+'/bandeja',headers=headers).json
+    assert [t['hora_programada'] for t in inbox['items'][:3]]==['10:00','15:00','18:00']
+    bottle=next(t for t in inbox['items'] if t['modulo']=='vacios')
+    assert bottle['hora_programada'] is None and bottle['programada_at'] is None and not bottle['atrasada']
+
+
+def test_existing_untimed_assignment_migration_preserves_identity(daily_db):
+    s.save_week(1,99,1,'2026-12-14',0,[row(catalog())])
+    original=tasks()[0]
+    # Recrear únicamente las columnas/índices anteriores en esta DB aislada.
+    with repo.transaction() as c:
+        c.execute('ALTER TABLE td_asignaciones ADD UNIQUE KEY uq_td_ocurrencia (fila_id,fecha)')
+        c.execute('ALTER TABLE td_asignaciones DROP INDEX uq_td_ocurrencia_hora')
+        c.execute('ALTER TABLE td_asignaciones DROP COLUMN horario_clave, DROP COLUMN hora_programada')
+        from scripts.migrate_20261216_02_tareas_horarios import migrate_cursor
+        migrate_cursor(c); migrate_cursor(c)
+    migrated=tasks()[0]
+    assert migrated['id']==original['id'] and migrated['revision']==original['revision']
+    assert migrated['estado']=='pendiente' and migrated['hora_programada'] is None

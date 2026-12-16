@@ -1,3 +1,11 @@
+## 1.61.0 — 2026-12-16
+
+- Horarios opcionales en catálogo y planificador: hasta 24 horarios por fila, modificables por el supervisor; una asignación por fecha y horario, sin duplicar al guardar otra vez.
+- Las filas pueden repartir distintos horarios entre empleados y conservan sus horarios al copiar/repetir. Cada ejecución tiene su propio tiempo, pausas, evidencias, cierre, revisión y anulación.
+- Campos mobile aditivos: `hora_programada` (`HH:MM` o null), `programada_at` (ISO con zona o null), `atrasada` (boolean). Listado y bandeja ordenan fecha descendente y horas ascendentes, sin horario al final del día.
+- Cambiar/quitar un horario pendiente anula el anterior con motivo y crea un ID nuevo; una ejecución iniciada no se reprograma. Anular una ejecución no anula otras horas.
+- Migración `scripts/migrate_20261216_02_tareas_horarios.py`, integrada al bootstrap, preserva asignaciones históricas como sin horario.
+
 ## 1.60.0 — 2026-12-16
 
 - Catálogo y planificador de tareas: ocho periodicidades, incluyendo quincenal, bimestral, trimestral, semestral y anual.

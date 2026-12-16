@@ -17,12 +17,20 @@
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
   }
   function count() {
-    const total = body.querySelectorAll('input[type=checkbox]:checked:not([data-cancelled="1"])').length;
-    document.getElementById('td-count').textContent = `${body.children.length} filas · ${total} asignaciones marcadas`;
-    document.getElementById('td-empty').hidden = body.children.length > 0;
     const current = new Map([...body.children].map(tr => [tr.dataset.key, tr.getValue()]));
+    let total = 0;
+    current.forEach((row,key) => {
+      const original = data.filas.find(item => item.clave === key);
+      const times = row.horarios.length ? row.horarios : [null];
+      row.dias.forEach(day => times.forEach(hour => {
+        if (!(original?.registros || []).some(record => record.dia === day && (record.hora_programada || null) === hour && record.estado === 'cancelada')) total++;
+      }));
+    });
+    document.getElementById('td-count').textContent = `${body.children.length} filas · ${total} ejecuciones programadas`;
+    document.getElementById('td-empty').hidden = body.children.length > 0;
     const cancelling = data.filas.some(original => (original.registros || []).some(record =>
-      record.estado === 'pendiente' && !current.get(original.clave)?.dias.includes(record.dia)));
+      record.estado === 'pendiente' && (!current.get(original.clave)?.dias.includes(record.dia)
+        || !(current.get(original.clave).horarios.length ? current.get(original.clave).horarios : [null]).includes(record.hora_programada || null))));
     document.getElementById('td-cancel-reason').hidden = !cancelling;
     document.getElementById('td-cancel-note').required = cancelling;
   }
@@ -41,6 +49,13 @@
     if (row.id) { employee.disabled = true; task.disabled = true; }
     const employeeCell = element('td', null); employeeCell.append(employee); tr.append(employeeCell);
     const taskCell = element('td', null); const frequency = element('small',''); taskCell.append(task,frequency); tr.append(taskCell);
+    const hoursHost = element('div', null, {class:'td-hours-editor'}); taskCell.append(hoursHost);
+    const activeRecords = (row.registros || []).filter(record => !['pendiente','cancelada'].includes(record.estado));
+    const hoursEditor = window.FichaYaHorarios.create(hoursHost, {
+      value:row.horarios || [], onChange:count,
+      locked:activeRecords.map(record => record.hora_programada).filter(Boolean),
+      disabled:activeRecords.some(record => !record.hora_programada)
+    });
     const location = element('input', null, {type:'text', maxlength:'200', placeholder:'Lugar', 'aria-label':'Lugar'}); location.value = row.lugar || '';
     const amount = element('input', null, {type:'number', min:'1', max:'1000000', placeholder:'Cantidad', 'aria-label':'Cantidad'}); amount.value = row.cantidad || '';
     const unit = element('small','');
@@ -50,14 +65,13 @@
       const cell = element('td', null);
       const check = element('input', null, {type:'checkbox', 'aria-label':`Asignar para ${dayDate(i)}`});
       check.checked = (row.dias || []).includes(i);
-      const record = (row.registros || []).find(r => r.dia === i);
-      const locked = record && !['pendiente','cancelada'].includes(record.estado);
-      check.dataset.cancelled = record?.estado === 'cancelada' ? '1' : '0';
+      const records = (row.registros || []).filter(r => r.dia === i);
+      const locked = records.some(record => !['pendiente','cancelada'].includes(record.estado));
       check.dataset.locked = locked ? '1' : '0';
       if (locked) cell.classList.add('td-locked');
       cell.append(check);
-      if (record) cell.append(element('a',`#${record.id} · ${record.estado === 'cancelada' ? 'Anulada' : record.estado}`,
-        {href:`${data.detalle_base}/${record.id}?empresa_id=${data.empresa_id}`}));
+      records.forEach(record => cell.append(element('a',`${record.hora_programada || 'Sin horario'} · #${record.id} · ${record.estado === 'cancelada' ? 'Anulada' : record.estado}`,
+        {href:`${data.detalle_base}/${record.id}?empresa_id=${data.empresa_id}`})));
       checks.push(check); tr.append(cell);
       check.addEventListener('change', () => {
         const kind = row.frecuencia || tasks.get(task.value)?.frecuencia;
@@ -82,24 +96,26 @@
       if (!rowUnit) amount.value = '';
       checks.forEach((check,i) => {
         const notAllowed = !allowed.includes(i);
-        check.disabled = check.dataset.locked === '1' || check.dataset.cancelled === '1' || (dayDate(i) < data.hoy && !check.checked) || notAllowed;
+        check.disabled = check.dataset.locked === '1' || (dayDate(i) < data.hoy && !check.checked) || notAllowed;
         if (notAllowed && check.dataset.locked !== '1') check.checked = false;
       });
       count();
     }
     task.addEventListener('change', () => {
       const catalog = tasks.get(task.value);
+      hoursEditor.set(catalog?.horarios || []);
       checks.forEach((check,i) => { check.checked = catalog && !['diaria','semanal'].includes(catalog.frecuencia)
         && catalog.dias_habilitados.includes(i) && dayDate(i) >= data.hoy; });
       refresh();
     });
     tr.getValue = () => ({clave:tr.dataset.key, empleado_id:employee.value, catalogo_id:task.value,
-      lugar:location.value, cantidad:amount.value, dias:checks.flatMap((check,i) => check.checked ? [i] : [])});
+      lugar:location.value, cantidad:amount.value, horarios:hoursEditor.get(), dias:checks.flatMap((check,i) => check.checked ? [i] : [])});
     body.append(tr); refresh();
   }
   data.filas.forEach(add);
   document.getElementById('td-add').addEventListener('click', () => { if (body.children.length < 200) add(); });
   form.addEventListener('submit', event => {
+    if (event.defaultPrevented) return;
     error.textContent = '';
     const rows = [...body.children].map(tr => tr.getValue());
     if (rows.some(row => !row.empleado_id || !row.catalogo_id)) {

@@ -1,4 +1,28 @@
-# Tareas diarias — contrato 1.60.0
+# Tareas diarias — contrato 1.61.0
+
+## Horarios de ejecución (1.61.0)
+
+El catálogo puede definir `horarios`, una lista ordenada de horas `HH:MM`, sin duplicados y con un máximo de 24. Vacía significa una ejecución sin hora por día seleccionado. El supervisor puede ajustar esos horarios por fila del planificador o repartirlos entre empleados mediante filas diferentes. Ejemplo: Limpieza de baños, martes, empleado A, `["10:00","15:00","18:00"]` genera tres asignaciones independientes, con IDs, revisiones, cronómetros, pausas, fotos y resultados propios. La cantidad objetivo, si existe, corresponde a cada ejecución.
+
+La fila conserva sus horarios al guardar, copiar y repetir semanas. Cambiar los horarios del catálogo modifica los valores predeterminados de nuevas filas, no las existentes. Se mantienen las ocho periodicidades y el ajuste de domingos para quincenal. Una semana sin vencimiento conserva horarios sin generar ejecuciones. Máximo 2000 ejecuciones por planificación semanal y 200 filas.
+
+Una anulación individual solo afecta ese ID, no otras horas ni futuras repeticiones. Cambiar/quitar un horario pendiente exige motivo: se anula el registro anterior, manteniendo su historial, y un nuevo horario obtiene un nuevo ID. No se quitan ni reprograman ejecuciones iniciadas, pausadas, finalizadas, devueltas o aprobadas desde el planificador. Para cambiar el alcance de una activa se debe anular individualmente desde el detalle (si no está aprobada) y crear otra asignación. Reagregar el mismo horario en la misma fila/fecha no reactiva anuladas.
+
+Listado `/asignaciones`, detalle y `/bandeja` agregan:
+
+| Campo | Tipo y significado |
+| --- | --- |
+| `hora_programada` | String `HH:MM` o null; hora local programada, distinta de `inicio` real |
+| `programada_at` | Timestamp ISO 8601 con `-03:00` o null; fecha y hora programadas |
+| `atrasada` | Boolean; true cuando está pendiente/devuelta y la hora programada ya pasó |
+
+Sin horario, `hora_programada` y `programada_at` son null y `atrasada` es false. En la bandeja unificada los registros de vacíos usan estos mismos valores nulos/false; este cambio no agrega horarios a clasificación de vacíos. `atrasada` no es un nuevo estado ni una sanción automática: es un indicador de inicio pendiente. No sustituye `estado`, no mide demora de cierre y no califica como tardía una tarea en curso o finalizada.
+
+Orden: fecha descendente, con las horas de cada día ascendentes y las asignaciones sin horario al final; empate por ID descendente (en la bandeja, módulo y luego ID). El total y la paginación cuentan ejecuciones, no días ni tareas del catálogo. Flutter no debe agrupar como un solo registro varias horas del mismo empleado/tarea/día.
+
+El horario es un objetivo: el empleado puede iniciar antes de la hora dentro del día asignado. Sigue prohibido iniciar en una fecha futura o mientras haya otra actividad en curso/pausada, incluso de vacíos. El cronómetro nunca se inicia por llegar la hora. No se agregan recordatorios automáticos por horario en esta entrega. La notificación `tarea_diaria` incluye `hora_programada` como string (`""` si no tiene horario) y el ID específico de la ejecución.
+
+Migración: `scripts/migrate_20261216_02_tareas_horarios.py`, incluida en bootstrap. Guarda horarios en `td_catalogo` y `td_filas`, hora en `td_asignaciones` y una clave única por fila/fecha/hora (incluye sin hora). Las asignaciones previas conservan ID, revisión, tiempos e historial, con hora null.
 
 ## Periodicidad ampliada (1.60.0)
 
@@ -34,7 +58,7 @@ El catálogo permite crear, editar y desactivar tareas, instrucciones, prioridad
 - Mensual: elegir día del mes; si no existe, se utiliza el último día del mes.
 - Bimestral, trimestral, semestral y anual: cada 2, 3, 6 y 12 meses desde la referencia, respectivamente.
 
-Cada fila del plan identifica empleado, tarea, lugar y cantidad opcional. Cada casilla marcada genera una asignación independiente con ID propio. Se permiten varias filas y tareas por empleado/día. Guardar nuevamente no duplica registros. No se crean asignaciones en fechas pasadas ni se reactivan anuladas. Quitar una casilla anula la asignación pendiente con motivo obligatorio; las iniciadas o revisadas conservan su registro y se anulan individualmente desde el detalle, salvo las aprobadas. Los cambios usan revisión optimista: si otra persona guardó, recargar.
+Cada fila del plan identifica empleado, tarea, horarios, lugar y cantidad opcional por ejecución. Cada día marcado genera una asignación independiente por horario, o una sola sin horario, siempre con ID propio. Se permiten varias filas y tareas por empleado/día. Guardar nuevamente no duplica registros. No se crean asignaciones en fechas pasadas ni se reactivan anuladas. Quitar un día u horario anula las ejecuciones pendientes afectadas con motivo obligatorio; las iniciadas o revisadas conservan su registro y se anulan individualmente desde el detalle, salvo las aprobadas. Los cambios usan revisión optimista: si otra persona guardó, recargar.
 
 La opción repetir genera la semana actual y la siguiente desde la última planificación, mediante el proceso existente `scripts/run_scheduler.py`. No reemplaza semanas ya guardadas. Para detenerla, desmarcar repetir en la última semana generada; revisar también las asignaciones futuras ya creadas. Copiar semana anterior prepara una propuesta que se confirma al guardar. Las copias excluyen empleados inactivos o trasladados y tareas inactivas. Las tareas mensuales se ubican en su fecha correspondiente; una semana sin esa fecha conserva la fila sin asignaciones.
 
