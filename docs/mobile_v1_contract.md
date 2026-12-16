@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.59.0
+Version de contrato: 1.60.0
+
+- **Periodicidad de tareas (1.60.0):** diaria, semanal, quincenal, mensual, bimestral, trimestral, semestral y anual. Quincenal: cada 15 días; domingo pasa al lunes siguiente, conservando la fecha de referencia. La planificación se calcula en el servidor; Flutter sigue recibiendo asignaciones concretas, sin nuevos endpoints de ejecución. Ver [guía de entrega](fichaya_almacen_flutter.md).
 
 **Entrega para Flutter — Almacén:** [guía de implementación y verificación](fichaya_almacen_flutter.md), [tareas diarias](tareas_diarias_mobile.md), [clasificación de vacíos](vacios_mobile.md). Estos documentos cubren el contrato de Almacén; no asumir que sus rutas están incluidas en el OpenAPI general de versiones anteriores.
 

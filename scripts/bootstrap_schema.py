@@ -37,6 +37,7 @@ from scripts.migrate_20261115_01_ia_uso import migrate_cursor as migrate_ai_usag
 from scripts.migrate_20261215_02_vacios_tipo_operario import apply as migrate_vacios_type
 from scripts.migrate_20261215_03_tareas_diarias import migrate_cursor as migrate_daily_tasks
 from scripts.migrate_20261215_04_anular_asignaciones import migrate_cursor as migrate_assignment_cancellations
+from scripts.migrate_20261216_01_tareas_periodicidad import migrate_cursor as migrate_task_periodicity
 
 
 def main():
@@ -281,6 +282,12 @@ def main():
         cursor.execute('SELECT version FROM app_schema_versions WHERE version=%s', (version,))
         if not cursor.fetchone():
             migrate_assignment_cancellations(cursor)
+            cursor.execute('INSERT INTO app_schema_versions(version) VALUES (%s)', (version,))
+            db.commit()
+        version = '20261216_tareas_periodicidad'
+        cursor.execute('SELECT version FROM app_schema_versions WHERE version=%s', (version,))
+        if not cursor.fetchone():
+            migrate_task_periodicity(cursor)
             cursor.execute('INSERT INTO app_schema_versions(version) VALUES (%s)', (version,))
             db.commit()
     finally:

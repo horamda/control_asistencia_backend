@@ -392,3 +392,129 @@ def test_cancel_returned_attempt_retains_previous_time(daily_db,monkeypatch):
     assert task['estado']=='cancelada' and task['intento']==2
     assert task['metricas']['segundos_efectivos']==600
     assert task['inicio'] is None and task['fin'] is None
+
+
+@pytest.mark.parametrize('frequency', s.FRECUENCIAS)
+def test_catalog_all_periodicities_and_reference_validation(daily_db, frequency):
+    options = {'fecha_referencia':'2026-12-18'} if frequency in s.CON_REFERENCIA else {}
+    task_id = catalog(frequency, **options)
+    with repo.transaction() as c:
+        task = repo.one(c, 'SELECT * FROM td_catalogo WHERE id=%s', (task_id,))
+    assert task['frecuencia'] == frequency
+    assert task['fecha_referencia'] == (date(2026,12,18) if options else None)
+    if frequency in s.CON_REFERENCIA:
+        with pytest.raises(s.Error):
+            catalog(frequency)
+        with pytest.raises(s.Error):
+            catalog(frequency, fecha_referencia='2026-02-30')
+        s.save_catalog(1,99,dict(task,frecuencia='diaria'),task_id)
+        with repo.transaction() as c:
+            changed = repo.one(c,'SELECT * FROM td_catalogo WHERE id=%s',(task_id,))
+        assert changed['fecha_referencia'] is None and changed['dia_mes'] is None
+
+
+@pytest.mark.parametrize('week,reference,expected', [
+    ('2026-12-14','2026-12-18',[4]),
+    ('2026-12-28','2026-12-18',[5]),  # Sábado habilitado.
+    ('2027-01-11','2026-12-18',[]),   # Domingo 17 pasa al lunes 18.
+    ('2027-01-18','2026-12-18',[0]),
+    ('2027-02-01','2026-12-18',[0]),  # No se arrastra el desplazamiento del domingo.
+    ('2026-12-07','2026-12-13',[]),   # Referencia en domingo.
+    ('2026-12-14','2026-12-13',[0]),
+    ('2026-12-21','2026-12-13',[]),
+    ('2026-12-28','2026-12-13',[0]),
+])
+def test_fortnightly_workdays_without_cycle_drift(week,reference,expected):
+    assert s.period_days(week,'quincenal',reference=reference) == expected
+
+
+@pytest.mark.parametrize('frequency,reference,week,expected', [
+    ('bimestral','2026-12-31','2027-01-25',[]),
+    ('bimestral','2026-12-31','2027-02-22',[6]),
+    ('bimestral','2026-12-31','2027-04-26',[4]),
+    ('trimestral','2026-11-30','2027-02-22',[6]),
+    ('semestral','2026-08-31','2027-02-22',[6]),
+    ('semestral','2026-08-31','2027-08-30',[1]),
+    ('anual','2028-02-29','2029-02-26',[2]),
+    ('anual','2028-02-29','2032-02-23',[6]),
+    ('anual','2028-02-29','2027-02-22',[]),
+])
+def test_calendar_periods_end_of_month_and_leap_year(frequency,reference,week,expected):
+    assert s.period_days(week,frequency,reference=reference) == expected
+
+
+def test_fortnightly_scheduler_keeps_anchor_across_empty_weeks(daily_db,monkeypatch):
+    task_id = catalog('quincenal',fecha_referencia='2026-12-18')
+    s.save_week(1,99,1,'2026-12-14',0,[row(task_id,[4])],True)
+    for when in [datetime(2026,12,21,8),datetime(2026,12,28,8),datetime(2027,1,11,8),datetime(2027,1,18,8),datetime(2027,2,1,8)]:
+        monkeypatch.setattr(s,'now_local',lambda when=when:when)
+        s.generate_recurring()
+        s.generate_recurring()
+    dates = [t['fecha'] for t in tasks()]
+    assert dates == [date(2026,12,18),date(2027,1,2),date(2027,1,18),date(2027,2,1)]
+    assert all(d.weekday() != 6 for d in dates)
+    empty = s.week_detail(1,1,'2026-12-21')['filas'][0]
+    assert empty['dias'] == [] and empty['fecha_referencia'] == date(2026,12,18)
+
+
+def test_periodic_plan_enforces_dates_and_preserves_snapshot(daily_db):
+    task_id = catalog('quincenal',fecha_referencia='2026-12-18')
+    with pytest.raises(s.Error,match='periodicidad'):
+        s.save_week(1,99,1,'2026-12-14',0,[row(task_id,[5])],True)
+    assert tasks() == []
+    initial = row(task_id,[4])
+    s.save_week(1,99,1,'2026-12-14',0,[initial],True)
+    with repo.transaction() as c:
+        task = repo.one(c,'SELECT * FROM td_catalogo WHERE id=%s',(task_id,))
+    s.save_catalog(1,99,dict(task,fecha_referencia='2026-12-19'),task_id)
+    # La fila guardada conserva el calendario original; las futuras copias usan el catálogo actualizado.
+    s.save_week(1,99,1,'2026-12-14',1,[initial],True)
+    detail = s.week_detail(1,1,'2026-12-14')
+    assert detail['filas'][0]['fecha_referencia'] == date(2026,12,18)
+    copied = s.copy_rows(1,1,date(2026,12,14),date(2026,12,28))
+    assert copied[0]['dias'] == []  # El 03/01 cae domingo, pasa al 04/01.
+
+
+@pytest.mark.parametrize('frequency,reference,target,expected', [
+    ('bimestral','2026-12-31','2027-02-22','2027-02-28'),
+    ('trimestral','2026-12-31','2027-03-29','2027-03-31'),
+    ('semestral','2026-12-31','2027-06-28','2027-06-30'),
+    ('anual','2026-12-31','2027-12-27','2027-12-31'),
+])
+def test_scheduler_generates_long_periods(daily_db,monkeypatch,frequency,reference,target,expected):
+    task_id=catalog(frequency,fecha_referencia=reference)
+    s.save_week(1,99,1,'2026-12-28',0,[row(task_id,[3])],True)
+    monkeypatch.setattr(s,'now_local',lambda:datetime.fromisoformat(target+'T08:00:00'))
+    s.generate_recurring()
+    s.generate_recurring()
+    assert [t['fecha'] for t in tasks()] == [date.fromisoformat(reference),date.fromisoformat(expected)]
+
+
+def test_admin_periodicity_dates_are_iso_and_use_plan_snapshot(daily_db,monkeypatch):
+    import re
+    task_id=catalog('quincenal',fecha_referencia='2026-12-18')
+    s.save_week(1,99,1,'2027-01-18',0,[row(task_id,[0])])
+    with repo.transaction() as c:
+        task=repo.one(c,'SELECT * FROM td_catalogo WHERE id=%s',(task_id,))
+    s.save_catalog(1,99,dict(task,fecha_referencia='2026-12-20'),task_id)
+    app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/'templates'))
+    app.secret_key='test-only'; app.register_blueprint(web.tareas_web_bp)
+    app.jinja_loader=ChoiceLoader([DictLoader({'base.html':'{% block content %}{% endblock %}'}),app.jinja_loader])
+    app.jinja_env.globals.update(can_web=lambda *a:True,csrf_token=lambda:'test')
+    monkeypatch.setattr(auth,'can_access_module',lambda *a:True)
+    monkeypatch.setattr(web,'scope',lambda:(1,[]))
+    client=app.test_client()
+    with client.session_transaction() as session: session['user_id']=99
+    response=client.get('/tareas-diarias/planificador?semana=2027-01-18')
+    assert response.status_code==200
+    data=json.loads(re.search(r'id="td-data">(.*?)</script>',response.text,re.S).group(1))
+    assert data['filas'][0]['fecha_referencia']=='2026-12-18'
+    assert data['filas'][0]['dias_habilitados']==[0]
+    updated=next(t for t in data['tareas'] if t['id']==task_id)
+    assert updated['fecha_referencia']=='2026-12-20' and updated['dias_habilitados']==[1]
+    response=client.get('/tareas-diarias/catalogo')
+    assert response.status_code==200
+    for frequency in s.FRECUENCIAS:
+        assert f'value="{frequency}"' in response.text
+    catalog_data=json.loads(re.search(r'id="catalog-data">(.*?)</script>',response.text,re.S).group(1))
+    assert next(t for t in catalog_data if t['id']==task_id)['fecha_referencia']=='2026-12-20'

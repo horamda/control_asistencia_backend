@@ -7,6 +7,7 @@ from mysql.connector import IntegrityError
 
 from repositories import tareas_diarias_repository as repo
 from routes.vacios_routes import private_photo
+from routes.carga_routes import serialize
 from services import tareas_diarias_service as service
 from web.auth.decorators import permission_required, can_access_module
 from web.carga.carga_routes import scope
@@ -98,12 +99,17 @@ def planner():
         if detail['plan']:
             raise service.Error('La semana ya existe. No se reemplaza al copiar; edítela desde la grilla.')
         detail['filas'] = service.copy_rows(company, branch, week - timedelta(days=7), week)
+    task_by_id = {t['id']: t for t in tasks}
+    for item in tasks + detail['filas']:
+        config = item if item.get('frecuencia') else task_by_id[item['catalogo_id']]
+        item['dias_habilitados'] = service.period_days(week, config['frecuencia'], config['dia_mes'], config['fecha_referencia'])
+        item['periodicidad_descripcion'] = service.period_description(config)
     payload = dict(filas=detail['filas'], empleados=[e for e in employees if e['sucursal_id'] == branch], tareas=tasks,
                    semana=str(week), hoy=str(service.now_local().date()), empresa_id=company,
                    detalle_base=url_for('tareas_web.index').rstrip('/') + '/asignaciones')
     return render_template('tareas/planner.html', empresa_id=company, empresas=companies, branches=branches, branch=branch,
         week=week, previous=week-timedelta(days=7), following=week+timedelta(days=7), days=[week+timedelta(days=d) for d in range(7)],
-        day_names=service.DIAS, data=payload, plan=detail['plan'], revision=detail['revision'], history=detail['historial'])
+        day_names=service.DIAS, data=serialize(payload), plan=detail['plan'], revision=detail['revision'], history=detail['historial'])
 
 
 @tareas_web_bp.get('/catalogo')
@@ -113,8 +119,11 @@ def catalog():
     with repo.transaction(read_only=True) as c:
         rows = repo.all_rows(c, 'SELECT * FROM td_catalogo WHERE empresa_id=%s ORDER BY nombre', (company,))
     selected_id = request.args.get('tarea_id', type=int)
+    for item in rows:
+        item['periodicidad_descripcion'] = service.period_description(item)
+    rows = serialize(rows)
     selected = next((r for r in rows if r['id'] == selected_id), None) if selected_id else None
-    return render_template('tareas/catalog.html', empresa_id=company, rows=rows, selected=selected)
+    return render_template('tareas/catalog.html', empresa_id=company, rows=rows, selected=selected, frecuencias=service.FRECUENCIAS)
 
 
 @tareas_web_bp.post('/catalogo')

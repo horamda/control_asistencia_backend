@@ -56,6 +56,9 @@ def database(monkeypatch):
         from scripts.migrate_20261215_04_anular_asignaciones import migrate_cursor as migrate_cancellations
         migrate_cancellations(c)
         migrate_cancellations(c)
+        from scripts.migrate_20261216_01_tareas_periodicidad import migrate_cursor as migrate_periodicity
+        migrate_periodicity(c)
+        migrate_periodicity(c)
         db.commit()
         monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8))
         yield connect

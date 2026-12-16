@@ -20,6 +20,15 @@
     container.hidden = !monthly;
     form.elements.dia_mes.disabled = !monthly;
     form.elements.dia_mes.required = monthly;
+    const reference = document.getElementById('catalog-reference-date');
+    const kind = form.elements.frecuencia.value;
+    const needsReference = ['quincenal', 'bimestral', 'trimestral', 'semestral', 'anual'].includes(kind);
+    reference.hidden = !needsReference;
+    form.elements.fecha_referencia.disabled = !needsReference;
+    form.elements.fecha_referencia.required = needsReference;
+    document.getElementById('catalog-reference-help').textContent = kind === 'quincenal'
+      ? 'Cada 15 días desde esta fecha. Si cae domingo, pasa al lunes siguiente sin desplazar las próximas quincenas.'
+      : 'Primera fecha del ciclo. Si el mes es más corto, se usa su último día.';
   }
 
   function open(button) {

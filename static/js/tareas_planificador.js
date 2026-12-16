@@ -16,12 +16,6 @@
     date.setDate(date.getDate() + index);
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
   }
-  function monthDays(day) {
-    return [...Array(7).keys()].filter(i => {
-      const d = new Date(dayDate(i) + 'T12:00:00');
-      return d.getDate() === Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate());
-    });
-  }
   function count() {
     const total = body.querySelectorAll('input[type=checkbox]:checked:not([data-cancelled="1"])').length;
     document.getElementById('td-count').textContent = `${body.children.length} filas · ${total} asignaciones marcadas`;
@@ -79,14 +73,15 @@
     function refresh() {
       const catalog = tasks.get(task.value);
       const kind = row.frecuencia || catalog?.frecuencia;
-      const monthDay = row.dia_mes || catalog?.dia_mes;
-      frequency.textContent = catalog ? `${kind}${kind === 'mensual' ? ` · día ${monthDay}` : ''}` : '';
+      const allowed = (row.id ? row.dias_habilitados : catalog?.dias_habilitados) || [];
+      frequency.textContent = (row.id ? row.periodicidad_descripcion : catalog?.periodicidad_descripcion) || '';
+      if (catalog && !['diaria', 'semanal'].includes(kind) && !allowed.length) frequency.textContent += ' · No corresponde esta semana';
       const rowUnit = Object.hasOwn(row, 'unidad') ? row.unidad : catalog?.unidad;
       unit.textContent = rowUnit || '';
       amount.hidden = !rowUnit;
       if (!rowUnit) amount.value = '';
       checks.forEach((check,i) => {
-        const notAllowed = kind === 'mensual' && !monthDays(monthDay).includes(i);
+        const notAllowed = !allowed.includes(i);
         check.disabled = check.dataset.locked === '1' || check.dataset.cancelled === '1' || (dayDate(i) < data.hoy && !check.checked) || notAllowed;
         if (notAllowed && check.dataset.locked !== '1') check.checked = false;
       });
@@ -94,7 +89,8 @@
     }
     task.addEventListener('change', () => {
       const catalog = tasks.get(task.value);
-      checks.forEach((check,i) => { check.checked = catalog?.frecuencia === 'mensual' && monthDays(catalog.dia_mes).includes(i) && dayDate(i) >= data.hoy; });
+      checks.forEach((check,i) => { check.checked = catalog && !['diaria','semanal'].includes(catalog.frecuencia)
+        && catalog.dias_habilitados.includes(i) && dayDate(i) >= data.hoy; });
       refresh();
     });
     tr.getValue = () => ({clave:tr.dataset.key, empleado_id:employee.value, catalogo_id:task.value,

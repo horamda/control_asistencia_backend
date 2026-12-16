@@ -11,7 +11,9 @@ from services.carga_service import CargaError as Error, now_local, date_field, t
 from services.vacios_service import integer
 from services.actividad_operativa_service import ensure_free
 
-FRECUENCIAS = ('diaria', 'semanal', 'mensual')
+FRECUENCIAS = ('diaria', 'semanal', 'quincenal', 'mensual', 'bimestral', 'trimestral', 'semestral', 'anual')
+MESES_POR_PERIODO = {'mensual': 1, 'bimestral': 2, 'trimestral': 3, 'semestral': 6, 'anual': 12}
+CON_REFERENCIA = ('quincenal', 'bimestral', 'trimestral', 'semestral', 'anual')
 DIAS = ('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
 
 
@@ -39,15 +41,17 @@ def save_catalog(company, actor, data, task_id=None):
     instructions = text_field(data, 'instrucciones', 4000, False)
     frequency = data.get('frecuencia')
     if frequency not in FRECUENCIAS:
-        raise Error('Seleccione frecuencia diaria, semanal o mensual.')
-    month_day = integer(data.get('dia_mes'), 'Día del mes', 1, 31) if frequency == 'mensual' else None
+        raise Error('Seleccione una periodicidad válida.')
+    reference = date_field(data.get('fecha_referencia')) if frequency in CON_REFERENCIA else None
+    month_day = integer(data.get('dia_mes'), 'Día del mes', 1, 31) if frequency == 'mensual' else (
+        reference.day if frequency in MESES_POR_PERIODO else None)
     unit = text_field(data, 'unidad', 40, False)
     photo = integer(data.get('foto_requerida', 1), 'Foto obligatoria', 0, 1)
     active = integer(data.get('activo', 1), 'Activo', 0, 1)
     priority = data.get('prioridad', 'normal')
     if priority not in ('normal', 'alta'):
         raise Error('Prioridad inválida.')
-    values = dict(nombre=name, instrucciones=instructions, frecuencia=frequency, dia_mes=month_day,
+    values = dict(nombre=name, instrucciones=instructions, frecuencia=frequency, dia_mes=month_day, fecha_referencia=reference,
                   unidad=unit, foto_requerida=photo, activo=active, prioridad=priority)
     with repo.transaction() as c:
         if task_id:
@@ -67,6 +71,44 @@ def save_catalog(company, actor, data, task_id=None):
 def monthly_days(week, month_day):
     return [i for i in range(7) if (week + timedelta(days=i)).day ==
             min(month_day, calendar.monthrange((week + timedelta(days=i)).year, (week + timedelta(days=i)).month)[1])]
+
+
+def period_days(week, frequency, month_day=None, reference=None):
+    """Días habilitados de la semana; la quincena conserva el ciclo al mover un domingo."""
+    week = monday(week)
+    if frequency in ('diaria', 'semanal'):
+        return list(range(7))
+    if frequency == 'mensual':
+        return monthly_days(week, month_day)
+    reference = date_field(reference)
+    result = []
+    for index in range(7):
+        day = week + timedelta(days=index)
+        if frequency == 'quincenal':
+            if day.weekday() == 6:
+                continue
+            # Un lunes también puede corresponder al domingo nominal anterior.
+            candidates = [day, day - timedelta(days=1)] if day.weekday() == 0 else [day]
+            due = any(candidate >= reference and (candidate - reference).days % 15 == 0 for candidate in candidates)
+        else:
+            interval = MESES_POR_PERIODO[frequency]
+            months = (day.year - reference.year) * 12 + day.month - reference.month
+            due = day >= reference and months % interval == 0 and day.day == min(
+                reference.day, calendar.monthrange(day.year, day.month)[1])
+        if due:
+            result.append(index)
+    return result
+
+
+def period_description(config):
+    frequency = config['frecuencia']
+    label = frequency.capitalize()
+    if frequency == 'mensual':
+        return f"{label} · día {config['dia_mes']}"
+    if frequency in CON_REFERENCIA:
+        reference = date_field(config['fecha_referencia']).strftime('%d/%m/%Y')
+        return f'{label} · desde {reference}'
+    return label
 
 
 def week_detail(company, branch, week):
@@ -202,10 +244,11 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
             if old and not employee_available and (sum(1 << d for d in row['dias']) != old['dias'] or row['lugar'] != old['lugar'] or row['cantidad'] != old['cantidad']):
                 raise Error('Un empleado dado de baja o trasladado solo conserva sus registros existentes. Quite la fila para cancelar pendientes.')
             frequency, month_day = (old['frecuencia'], old['dia_mes']) if old else (catalog['frecuencia'], catalog['dia_mes'])
+            reference = old['fecha_referencia'] if old else catalog['fecha_referencia']
             if frequency == 'semanal' and len(row['dias']) > 1:
                 raise Error(f"{catalog['nombre']}: una tarea semanal se marca una sola vez por fila.")
-            if frequency == 'mensual' and any(d not in monthly_days(week, month_day) for d in row['dias']):
-                raise Error(f"{catalog['nombre']}: marque el día {month_day} del mes (o último día si el mes es más corto).")
+            if any(d not in period_days(week, frequency, month_day, reference) for d in row['dias']):
+                raise Error(f"{catalog['nombre']}: los días marcados no corresponden a su periodicidad.")
             mask = sum(1 << d for d in row['dias'])
             values = dict(dias=mask, lugar=row['lugar'], cantidad=row['cantidad'], activo=1)
             if old:
@@ -213,7 +256,7 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
                 c.execute('UPDATE td_filas SET dias=%s,lugar=%s,cantidad=%s,activo=1 WHERE id=%s', (mask, row['lugar'], row['cantidad'], old['id']))
             else:
                 row['id'] = repo.insert(c, 'td_filas', dict(plan_id=plan['id'], clave=row['clave'], empleado_id=row['empleado_id'],
-                    catalogo_id=row['catalogo_id'], frecuencia=frequency, dia_mes=month_day, **values))
+                    catalogo_id=row['catalogo_id'], frecuencia=frequency, dia_mes=month_day, fecha_referencia=reference, **values))
             for d in range(7):
                 selected = d in row['dias']
                 if selected and not catalog['activo'] and (not old or not old['dias'] & (1 << d)):
@@ -239,7 +282,8 @@ def copy_rows(company, branch, source_week, target_week):
         catalog = catalogs.get(row['catalogo_id'])
         if row['empleado_id'] not in employees or not catalog:
             continue
-        days = monthly_days(target_week, catalog['dia_mes']) if catalog['frecuencia'] == 'mensual' else row['dias']
+        days = (row['dias'] if catalog['frecuencia'] in ('diaria', 'semanal') else
+                period_days(target_week, catalog['frecuencia'], catalog['dia_mes'], catalog['fecha_referencia']))
         if catalog['frecuencia'] == 'semanal':
             days = days[:1]
         result.append(dict(clave=str(uuid4()), empleado_id=row['empleado_id'], catalogo_id=row['catalogo_id'],

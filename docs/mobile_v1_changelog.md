@@ -1,3 +1,11 @@
+## 1.60.0 — 2026-12-16
+
+- Catálogo y planificador de tareas: ocho periodicidades, incluyendo quincenal, bimestral, trimestral, semestral y anual.
+- Quincenal cada 15 días desde una fecha de referencia; lunes a sábado habilitados, domingo trasladado al lunes siguiente sin desplazar el ciclo posterior.
+- Bimestral/trimestral/semestral/anual cada 2/3/6/12 meses desde la fecha de referencia, ajustando días inexistentes al último del mes y recuperando el día original en los meses siguientes.
+- La referencia se guarda en catálogo y como copia en cada fila del plan. Semanas sin vencimiento no crean asignaciones; las existentes conservan su calendario. Sin cambios de endpoints mobile.
+- Migración repetible `scripts/migrate_20261216_01_tareas_periodicidad.py`, incorporada al bootstrap.
+
 ## 1.59.0 — 2026-12-15
 
 - Anular asignaciones de tareas y vacíos desde el panel, con motivo obligatorio, responsable, fecha y revisión optimista. Cierra pausas y cronómetros, conserva evidencias y no altera tareas aprobadas.

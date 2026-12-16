@@ -1,18 +1,20 @@
 # FichaYA — entrega del módulo Almacén a Flutter
 
-Contrato **1.59.0**, 15/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
+Contrato **1.60.0**, 16/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
 
 ## Responsabilidades
 
 | Panel administrativo | App del empleado |
 | --- | --- |
-| Catálogo de tareas: nombre, instrucciones, frecuencia diaria/semanal/mensual, día del mes, prioridad, unidad y foto requerida | Consulta sus asignaciones e instrucciones |
+| Catálogo de tareas: nombre, instrucciones, periodicidad, día del mes o fecha de referencia, prioridad, unidad y foto requerida | Consulta sus asignaciones e instrucciones |
 | Planificador semanal por empleado, tarea y días; cada casilla crea su propio registro | Ve varias asignaciones en el mismo día, cada una con su ID |
 | Planificación de vacíos: fecha, pallets totales y cantidad asignada a cada operario | Informa tipo de envases, cantidades efectivamente clasificadas y reportes de origen/faltantes |
 | CRUD de motivos de pausa compartidos | Selecciona motivo y escribe observación cuando se requiere |
 | Seguimiento, productividad, aprobación, devolución de tareas y anulación con motivo | Inicia, pausa, reanuda, adjunta evidencia y finaliza |
 
 No implementar altas, asignaciones, cambios de fecha/responsable, aprobación o anulación en Flutter. Catálogos y planificación se administran exclusivamente en web. La frecuencia pertenece al plan: Flutter recibe ocurrencias concretas con fecha; no genera tareas diarias ni semanales por su cuenta.
+
+Periodicidades: diaria, semanal, quincenal, mensual, bimestral, trimestral, semestral y anual. Quincenal repite cada 15 días desde la referencia; si cae domingo, se traslada al lunes siguiente (lunes a sábado habilitados), manteniendo el ciclo original. Los intervalos largos repiten cada 2/3/6/12 meses; fechas inexistentes usan el último día del mes. El backend decide qué fecha corresponde: Flutter no debe sumar intervalos ni desplazar asignaciones localmente. Esta ampliación no cambia el contrato de ejecución.
 
 ## Pantallas y navegación
 
@@ -164,4 +166,4 @@ Antes de publicar Flutter comprobar:
 - Estado anulado visible en historial, fotos preservadas, ausencia de acciones de anulación o asignación en mobile.
 - Navegación desde ambas notificaciones y consultas de fotos privadas con sesión vigente.
 
-Backend: migraciones `20261215_01`, `_02`, `_03` y `_04` aplicadas antes de habilitar la funcionalidad en Flutter; bootstrap las integra. El proceso scheduler debe estar activo para generar semanas recurrentes. No crear asignaciones duplicadas desde Flutter como alternativa al scheduler.
+Backend: migraciones `20261215_01`, `_02`, `_03`, `_04` y `20261216_01_tareas_periodicidad` aplicadas antes de habilitar la funcionalidad en Flutter; bootstrap las integra. El proceso scheduler debe estar activo para generar semanas recurrentes. No crear asignaciones duplicadas desde Flutter como alternativa al scheduler.

@@ -20,7 +20,7 @@
       <tbody>{% for r in rows %}
         <tr data-catalog-row data-name="{{ r.nombre }}" data-active="{{ r.activo }}">
           <td><strong>{{ r.nombre }}</strong></td>
-          <td>{{ r.frecuencia|capitalize }}{{ ' · día ' ~ r.dia_mes if r.dia_mes else '' }}</td>
+          <td>{{ r.periodicidad_descripcion }}</td>
           <td>{{ 'Sí' if r.foto_requerida else 'No' }}</td>
           <td><span class="concept-badge {{ 'is-active' if r.activo else 'is-inactive' }}">{{ 'Activa' if r.activo else 'Inactiva' }}</span></td>
           <td class="concept-actions"><button type="button" class="concept-secondary" data-catalog-edit="{{ r.id }}" data-action="{{ url_for('tareas_web.edit_catalog', task_id=r.id) }}" aria-label="{{ 'Editar' if can_web('tareas_diarias','editar') else 'Ver' }} {{ r.nombre }}">{{ 'Editar' if can_web('tareas_diarias','editar') else 'Ver' }}</button></td>
@@ -43,8 +43,9 @@
       <fieldset id="catalog-fields" class="almacen-fields">
         <label class="almacen-wide">Nombre<input name="nombre" data-catalog-field maxlength="120" required autofocus></label>
         <label class="almacen-wide">Instrucciones<textarea name="instrucciones" data-catalog-field maxlength="4000" rows="3"></textarea></label>
-        <label>Frecuencia<select name="frecuencia" data-catalog-field><option value="diaria">Diaria (días marcados)</option><option value="semanal">Semanal (un día por semana)</option><option value="mensual">Mensual (día del mes)</option></select></label>
+        <label>Periodicidad<select name="frecuencia" data-catalog-field>{% for value in frecuencias %}<option value="{{ value }}">{{ value|capitalize }}</option>{% endfor %}</select></label>
         <label id="catalog-month-day" hidden>Día del mes<input type="number" min="1" max="31" name="dia_mes" data-catalog-field value="1"><small>Si el mes es más corto, se usa su último día.</small></label>
+        <label id="catalog-reference-date" hidden>Fecha de referencia<input type="date" name="fecha_referencia" data-catalog-field><small id="catalog-reference-help">Primera fecha del ciclo. Si el mes es más corto, se usa su último día.</small></label>
         <label>Foto obligatoria al completar<select name="foto_requerida" data-catalog-field><option value="1">Sí</option><option value="0">No</option></select></label>
         <label>Unidad de cantidad (opcional)<input name="unidad" data-catalog-field maxlength="40" placeholder="Ej.: cajas, metros"></label>
         <label>Prioridad<select name="prioridad" data-catalog-field><option value="normal">Normal</option><option value="alta">Alta</option></select></label>

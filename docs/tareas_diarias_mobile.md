@@ -1,4 +1,14 @@
-# Tareas diarias — contrato 1.59.0
+# Tareas diarias — contrato 1.60.0
+
+## Periodicidad ampliada (1.60.0)
+
+El catálogo administrativo acepta `diaria`, `semanal`, `quincenal`, `mensual`, `bimestral`, `trimestral`, `semestral` y `anual`. La quincenal y las frecuencias mayores a un mes requieren `fecha_referencia` (fecha del primer ciclo). La mensual conserva `dia_mes` (1..31). Bimestral/trimestral/semestral/anual toman el día de la fecha de referencia y repiten cada 2/3/6/12 meses calendario; si falta ese día, usan el último del mes, sin arrastrar ese ajuste al siguiente ciclo.
+
+Quincenal significa cada 15 días desde la referencia. Solo se programa de lunes a sábado: un vencimiento nominal en domingo se traslada al lunes siguiente. La próxima quincena sigue calculándose desde la referencia original, no desde la fecha trasladada. Ejemplo: referencia 18/12/2026 → 02/01/2027 (sábado) → 18/01/2027 (el nominal 17/01 es domingo) → 01/02/2027. Esta regla de domingo aplica a la periodicidad quincenal; las demás conservan sus reglas de calendario.
+
+La fecha de referencia se persiste en `td_catalogo` y `td_filas`. Cada fila existente conserva la periodicidad y referencia con que se creó; las nuevas filas/copias usan el catálogo actualizado. El planificador solo habilita fechas correspondientes al ciclo. Copiar o repetir conserva filas en semanas sin vencimiento, sin crear asignaciones en ellas, y no reinicia el ciclo.
+
+Flutter no calcula estas recurrencias: consume las asignaciones concretas del servidor. No cambian endpoints, estados ni JSON de ejecución. Migración: `scripts/migrate_20261216_01_tareas_periodicidad.py`, incluida en bootstrap.
 
 ## Anulación administrativa (1.59.0)
 
@@ -20,7 +30,9 @@ El catálogo permite crear, editar y desactivar tareas, instrucciones, prioridad
 
 - Diaria: marcar los días de trabajo deseados.
 - Semanal: un día por fila y semana.
+- Quincenal: cada 15 días desde la referencia, trasladando domingos al lunes siguiente.
 - Mensual: elegir día del mes; si no existe, se utiliza el último día del mes.
+- Bimestral, trimestral, semestral y anual: cada 2, 3, 6 y 12 meses desde la referencia, respectivamente.
 
 Cada fila del plan identifica empleado, tarea, lugar y cantidad opcional. Cada casilla marcada genera una asignación independiente con ID propio. Se permiten varias filas y tareas por empleado/día. Guardar nuevamente no duplica registros. No se crean asignaciones en fechas pasadas ni se reactivan anuladas. Quitar una casilla anula la asignación pendiente con motivo obligatorio; las iniciadas o revisadas conservan su registro y se anulan individualmente desde el detalle, salvo las aprobadas. Los cambios usan revisión optimista: si otra persona guardó, recargar.
 
