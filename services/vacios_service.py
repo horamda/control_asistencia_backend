@@ -11,6 +11,17 @@ from services import vacios_tramos_service as tramos
 
 VaciosError = CargaError
 TIPOS = ('propios', 'competencia', 'mixtos')
+OBJETIVO_GENERAL_PALLETS_HORA = 4.5
+
+
+def productivity_kpi(pallets, seconds):
+    """Objetivo general uniforme para todos los meses; no altera objetivos por tipo."""
+    target = OBJETIVO_GENERAL_PALLETS_HORA
+    rate = pallets * 3600 / seconds if seconds > 0 else None
+    status = 'sin_datos' if rate is None else 'verde' if rate >= target else 'amarillo' if rate >= target * .9 else 'rojo'
+    return dict(valor=round(rate, 2) if rate is not None else None, objetivo=target,
+                porcentaje=round(rate / target * 100, 1) if rate is not None else None,
+                estado=status, angulo=min(max(rate / (target * 1.5), 0), 1) * 180 if rate is not None else None)
 
 
 def integer(value, label, minimum=0, maximum=1000000):
@@ -355,6 +366,7 @@ def dashboard(empresa_id, desde, hasta):
                 target['sin_objetivo'] = True
     for group in groups.values():
         group['pallets'] = group['cajones'] / 50
+        group['kpi'] = productivity_kpi(group['pallets'], group['segundos'])
         group['pallets_hora'] = round(group['pallets'] * 3600 / group['segundos'], 2) if group['segundos'] else None
         group['cumplimiento'] = round(group['pallets'] / group['aprobados'] * 100, 1) if group['aprobados'] else None
         group['tipos'] = list(group['tipos'].values())

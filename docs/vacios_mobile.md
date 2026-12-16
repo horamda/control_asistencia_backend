@@ -109,6 +109,8 @@ Servidor cierra último tramo/pausa, valida resumen y calcula total; un error re
 
 ## Productividad administrativa
 
+El KPI administrativo **Pallets/h general y por operario** tiene objetivo fijo **4,5 pallets/h efectiva para todos los meses del año**. Semáforo: verde ≥4,5; amarillo ≥4,05 y <4,5 (90% del objetivo); rojo <4,05; gris sin tiempo efectivo evaluable. Usa únicamente producción aprobada del período seleccionado. El general divide pallets totales por horas efectivas totales, sin promediar velocidades. Este indicador no cambia los objetivos históricos por tipo ni los campos de la API mobile.
+
 Objetivos por empresa/tipo: listado con modal, versiones y desactivación. Sin valores supuestos. Se aplican al iniciar, también para asignaciones planificadas antes del cambio pero pendientes.
 
 - Pallets/h = pallets / horas efectivas, sin pausas.
