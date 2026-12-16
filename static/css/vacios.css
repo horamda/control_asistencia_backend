@@ -16,3 +16,5 @@
 .cv-module .cv-status-verde{color:#218c53}.cv-module .cv-status-amarillo{color:#a57400}.cv-module .cv-status-rojo{color:#dc3545}.cv-module .cv-status-sin_datos{color:var(--muted)}
 .cv-traffic-status{font-weight:700}.cv-traffic-legend{display:flex;flex-wrap:wrap;gap:var(--space-3);font-size:.9rem}.cv-gauge-card p{margin:0}
 [data-theme="dark"] .cv-module .cv-status-verde{color:#62cf92}[data-theme="dark"] .cv-module .cv-status-amarillo{color:#f5ce64}[data-theme="dark"] .cv-module .cv-status-rojo{color:#ff858d}
+
+.cv-module .cv-status-sin_objetivo{color:var(--muted)}

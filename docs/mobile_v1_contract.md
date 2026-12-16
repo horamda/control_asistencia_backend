@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.62.0
+Version de contrato: 1.63.0
+
+- **Objetivos de vacíos desde KPIs (1.63.0):** `/vacios/config` agrega `objetivo_general`; el detalle y respuestas de acciones agregan `objetivo_general` y `kpi_productividad`. Flutter utiliza el objetivo anual y semáforo del servidor, sin fijar 4,5. Ver [contrato de vacíos](vacios_mobile.md#objetivo-anual-y-semáforo-mobile-1630).
 
 - **Vacíos por tramos (1.62.0):** cantidades y tiempos por propios, competencia y mixtos; objetivos versionados; nueva acción `cambiar_tipo`, cierre con `desglose` obligatorio y reportes con `tramo_id`. Una tarjeta por asignación. Requiere adaptar solicitudes Flutter; ver [contrato vigente](vacios_mobile.md).
 

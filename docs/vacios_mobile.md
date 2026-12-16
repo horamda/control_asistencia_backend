@@ -1,4 +1,4 @@
-# Clasificación de envases vacíos — contrato FichaYA 1.62.0
+# Clasificación de envases vacíos — contrato FichaYA 1.63.0
 
 ## Alcance y despliegue
 
@@ -31,7 +31,7 @@ Base `/api/v1/mobile/vacios`. Bearer de empleado activo en todas las rutas, incl
 
 ## Configuración y tarjetas
 
-`GET /config` devuelve habilitado, `version_contrato:"1.62.0"`, `registro_por_tramos:true`, cajones_por_pallet=50, tipos, objetivos, motivos_pausa, max_fotos=5, max_foto_bytes=5242880, fecha_servidor y zona_horaria=America/Argentina/Buenos_Aires.
+`GET /config` devuelve habilitado, `version_contrato:"1.63.0"`, `registro_por_tramos:true`, cajones_por_pallet=50, tipos, objetivos, motivos_pausa, max_fotos=5, max_foto_bytes=5242880, fecha_servidor y zona_horaria=America/Argentina/Buenos_Aires.
 
 `objetivos`: tres `{tipo,id,pallets_hora}`, con id/pallets_hora nullable. Son los vigentes, no los de asignaciones ya iniciadas. `motivos_pausa`: `{id,nombre,requiere_observacion:0|1}`; refrescar, no fijarlos en código. habilitado indica si tiene alguna asignación actual o histórica.
 
@@ -109,7 +109,9 @@ Servidor cierra último tramo/pausa, valida resumen y calcula total; un error re
 
 ## Productividad administrativa
 
-El KPI administrativo **Pallets/h general y por operario** tiene objetivo fijo **4,5 pallets/h efectiva para todos los meses del año**. Semáforo: verde ≥4,5; amarillo ≥4,05 y <4,5 (90% del objetivo); rojo <4,05; gris sin tiempo efectivo evaluable. Usa únicamente producción aprobada del período seleccionado. El general divide pallets totales por horas efectivas totales, sin promediar velocidades. Este indicador no cambia los objetivos históricos por tipo ni los campos de la API mobile.
+El KPI **Pallets/h general y por operario** utiliza el objetivo anual del KPI vinculado en **Clasificación de vacíos → Objetivos**. El valor se edita en **KPIs → Objetivos**, por empresa, sector y año. La migración `20261216_04_vacios_kpi` vincula el KPI existente si hay una única definición llamada CLASIFICACION DE VACIOS; no copia ni modifica sus objetivos. Si hay ambigüedad, se selecciona el KPI desde el panel. Debe estar activo, ser de promedio y tener condición `gte` con valor positivo. La tasa rige igual para todos los meses, sin dividir por 12. Una modificación anual actualiza la comparación de ese año; los objetivos por tipo conservan sus snapshots.
+
+Semáforo: verde >=100% del objetivo, amarillo >=90% y <100%, rojo <90%; gris sin objetivo o sin tiempo efectivo. General = pallets aprobados totales / horas efectivas totales, sin promediar velocidades. Para períodos con varios años, el objetivo se pondera por horas efectivas aprobadas de cada año; si falta alguno utilizado no se evalúa.
 
 Objetivos por empresa/tipo: listado con modal, versiones y desactivación. Sin valores supuestos. Se aplican al iniciar, también para asignaciones planificadas antes del cambio pero pendientes.
 
@@ -120,6 +122,48 @@ Objetivos por empresa/tipo: listado con modal, versiones y desactivación. Sin v
 - Desvío = efectivo − esperado; positivo indica tiempo extra, sin atribuir automáticamente una causa.
 
 Dashboard solo incluye aprobadas en productividad; anuladas fuera. Agrupa por operario con detalle de los tres tipos. Suma tiempos/cantidades, no promedia velocidades. Con objetivos distintos entre asignaciones muestra objetivo ponderado = pallets / horas esperadas. Históricos aportan al total general sin comparación por tipo inventada. Objetivo ausente: sin comparación. Filtros empresa/fechas de planificación hasta 366 días.
+
+## Objetivo anual y semáforo mobile (1.63.0)
+
+Campos aditivos, sin cambios en solicitudes de acciones. Requiere migración `20261216_04_vacios_kpi`, incluida en bootstrap.
+
+`GET /config` agrega `objetivo_general` del año actual. `GET /asignaciones/{id}` y el detalle de las respuestas de acciones agregan `objetivo_general` del año de **fecha de planificación** y `kpi_productividad`. El listado/bandeja no incluye estos objetos: consultar el detalle de cada tarjeta. No usar config actual para evaluar asignaciones de años anteriores.
+
+Ejemplo de campos nuevos de una asignación finalizada con 9 pallets en 2 horas efectivas:
+
+```json
+{
+  "objetivo_general": {
+    "empresa_id": 1,
+    "kpi_id": 14,
+    "nombre": "CLASIFICACION DE VACIOS",
+    "sector_id": 2,
+    "revision": 0,
+    "activo": 1,
+    "tipo_acumulacion": "promedio",
+    "objetivos": [{"anio": 2026, "pallets_hora": 4.5}]
+  },
+  "kpi_productividad": {
+    "valor": 4.5,
+    "objetivo": 4.5,
+    "amarillo_desde": 4.05,
+    "escala_max": 6.75,
+    "porcentaje": 100.0,
+    "estado": "verde",
+    "angulo": 120.0
+  }
+}
+```
+
+- `revision` de objetivo_general versiona el vínculo al KPI, **no** sus valores anuales. No usarla como caché de objetivos. Refrescar al entrar/volver a primer plano y tras acciones; no hay push específico por cambio de objetivo.
+- `kpi_id`, nombre y sector_id son null cuando no hay vínculo. Objetivos siempre contiene el año solicitado; pallets_hora null cuando no existe objetivo válido (ausente, inactivo, no promedio, unidad distinta de pallets/h, condición distinta de gte o valor no positivo).
+- `estado`: verde, amarillo, rojo, sin_datos o sin_objetivo. Últimos dos se muestran grises y con texto. No fijar 4,5 ni recalcular el color sobre valores redondeados.
+- `valor`: pallets/h de la asignación; `objetivo`: tasa anual configurada; `porcentaje`: valor/objetivo ×100; `angulo`: 0..180 para aguja con máximo de escala al 150% del objetivo. El valor no se recorta al superar la escala. Los números son JSON numéricos o null.
+- Pendiente, en curso, pausada o cancelada: valor/porcentaje/ángulo null; estado sin_datos si existe objetivo, sin_objetivo en otro caso. Mantener los cronómetros en metricas; no mostrar rendimiento cero durante el trabajo.
+- Finalizada o aprobada: calcula con la cantidad total y tiempo efectivo. Sin tiempo positivo: sin_datos. Si falta objetivo, puede mostrar valor real pero objetivo, porcentaje, escala y ángulo son null y estado sin_objetivo.
+- Finalizada sigue pendiente de revisión: su tarjeta muestra el resultado provisional, pero no aporta al dashboard administrativo hasta aprobarse. Una anualidad puede cambiar después del cierre y actualizar este indicador; esto no modifica cantidades/tiempos ni objetivos_snapshot por tipo.
+
+Verificar en Flutter cambio de 4,5 a 5 desde KPIs, año sin objetivo, registro de otro año, ausencia de tiempo y anulación. La consulta a una asignación de otro empleado sigue devolviendo 404.
 
 ## Verificación Flutter
 

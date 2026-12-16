@@ -1,3 +1,9 @@
+## 1.63.0 — 2026-12-16
+
+- Objetivo general de vacíos vinculado al KPI sectorial existente, por empresa/sector/año; misma tasa en todos los meses. Se elimina el valor fijo del código.
+- Config mobile agrega `objetivo_general`; detalle y acciones agregan también `kpi_productividad`, con objetivo, porcentaje, semáforo y escala dinámica. Campos aditivos; solicitudes de ejecución sin cambios.
+- Sin objetivo válido o sin datos: gris; no asumir 4,5. Migra `20261216_04_vacios_kpi` y conserva objetivos existentes.
+
 ## 1.62.0 — 2026-12-16
 
 - Clasificación por tramos con tiempos, pausas y cantidades por tipo. Cierre exige resumen de los tres tipos, incluidos ceros.

@@ -4,6 +4,14 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/almacen-catalogo.css') }}">
 {% endblock %}
 {% block vacios_content %}
+<section class="cv-card"><h2>Objetivo general y por operario</h2><p>Se utiliza el objetivo anual existente en KPIs. Debe ser de promedio, con condición ≥ y valor mayor a cero. No se divide por 12: la misma tasa rige en todos los meses del año.</p>
+<form method="get" class="cv-actions"><input type="hidden" name="empresa_id" value="{{ empresa_id }}"><label>Año<input name="anio" type="number" min="2000" max="2200" value="{{ year }}" required></label><button class="btn">Consultar</button></form>
+<p><strong>{{ general.nombre or 'Sin KPI vinculado' }}</strong> · {{ year }}: {{ general.objetivos[0].pallets_hora if general.objetivos[0].pallets_hora is not none else 'Sin objetivo válido' }} pallets/h</p>
+{% if general.kpi_id %}<a class="chip" href="{{ url_for('kpis_sectoriales.objetivos', empresa_id=empresa_id, sector_id=general.sector_id, anio=year) }}">Cargar o editar objetivo en KPIs</a>{% endif %}
+{% if can_web('clasificacion_vacios','editar') %}<details><summary>Cambiar KPI vinculado</summary><form method="post" action="{{ url_for('vacios_web.link_kpi') }}" class="cv-actions">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}"><input type="hidden" name="revision" value="{{ general.revision }}">
+<label>KPI de la empresa<select name="kpi_id"><option value="">Sin vínculo</option>{% for k in candidates %}<option value="{{ k.id }}" {% if k.id==general.kpi_id %}selected{% endif %}>{{ k.nombre }} · {{ k.unidad }}</option>{% endfor %}</select></label><button class="btn">Guardar vínculo</button></form></details>{% endif %}
+<p class="cv-muted">La edición del valor respeta los permisos de KPIs. Al cambiar un objetivo anual, se actualiza la comparación de ese año en web y mobile. Los objetivos por tipo de abajo conservan su historial por asignación.</p></section>
 <div class="concept-page">
   <header class="concept-heading"><div><h3>Objetivos por tipo de envases</h3><p>Pallets por hora efectiva, sin pausas. Los cambios se aplican al iniciar nuevas asignaciones. Desactivar conserva el historial.</p></div></header>
   <section class="concept-catalog">

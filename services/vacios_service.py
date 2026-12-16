@@ -8,21 +8,11 @@ from repositories import vacios_repository as repo
 from services.carga_service import CargaError, date_field, now_local, prepare_photos, text_field
 from services.actividad_operativa_service import ensure_free
 from services import vacios_tramos_service as tramos
+from services import vacios_kpi_service as kpi_service
+from services.vacios_kpi_service import productivity_kpi
 
 VaciosError = CargaError
 TIPOS = ('propios', 'competencia', 'mixtos')
-OBJETIVO_GENERAL_PALLETS_HORA = 4.5
-
-
-def productivity_kpi(pallets, seconds):
-    """Objetivo general uniforme para todos los meses; no altera objetivos por tipo."""
-    target = OBJETIVO_GENERAL_PALLETS_HORA
-    rate = pallets * 3600 / seconds if seconds > 0 else None
-    status = 'sin_datos' if rate is None else 'verde' if rate >= target else 'amarillo' if rate >= target * .9 else 'rojo'
-    return dict(valor=round(rate, 2) if rate is not None else None, objetivo=target,
-                porcentaje=round(rate / target * 100, 1) if rate is not None else None,
-                estado=status, angulo=min(max(rate / (target * 1.5), 0), 1) * 180 if rate is not None else None)
-
 
 def integer(value, label, minimum=0, maximum=1000000):
     try:
@@ -58,6 +48,7 @@ def get_detail(task_id, empresa_id, empleado_id=None):
         plan = repo.one(c, 'SELECT * FROM cv_planes WHERE id=%s', (task['plan_id'],))
         task.update({key: plan[key] for key in ('fecha', 'sucursal_id', 'procedencia')})
         task['pausas'] = repo.all_rows(c, 'SELECT * FROM cv_pausas WHERE tarea_id=%s ORDER BY id', (task_id,))
+        task['objetivo_general'] = kpi_service.configuration(c, empresa_id, task['fecha'].year, task['fecha'].year)
         task['tramos'] = repo.all_rows(c, 'SELECT * FROM cv_tramos WHERE tarea_id=%s ORDER BY id', (task_id,))
         task['reportes'] = repo.all_rows(c, 'SELECT * FROM cv_reportes WHERE tarea_id=%s ORDER BY id', (task_id,))
         photos = repo.all_rows(c, '''SELECT f.id, f.reporte_id FROM cv_fotos f JOIN cv_reportes r ON r.id=f.reporte_id
@@ -80,6 +71,9 @@ def get_detail(task_id, empresa_id, empleado_id=None):
     effective = task['metricas']['segundos_efectivos']
     task['metricas']['rendimiento_pct'] = expected / effective * 100 if expected is not None and effective else None
     task['metricas']['desvio_segundos'] = effective - expected if expected is not None else None
+    task['kpi_productividad'] = productivity_kpi(task['metricas']['pallets_reales'] or 0, effective, task['objetivo_general']['objetivos'][0]['pallets_hora'])
+    if task['estado'] not in ('finalizada', 'aprobada'):
+        task['kpi_productividad'] = productivity_kpi(0, 0, task['objetivo_general']['objetivos'][0]['pallets_hora'])
     task['fecha_servidor'] = now
     return task
 
@@ -342,7 +336,7 @@ def dashboard(empresa_id, desde, hasta):
         task['desglose'] = tramos.breakdown(task, by_segment[task['id']], by_task[task['id']], now_local())
         if task['estado'] == 'cancelada':
             continue
-        group = groups.setdefault(task['empleado_id'], dict(nombre=task['empleado_nombre'], asignados=0,
+        group = groups.setdefault(task['empleado_id'], dict(empleado_id=task['empleado_id'], nombre=task['empleado_nombre'], asignados=0,
             aprobados=0, cajones=0, segundos=0, pausas=0, pendientes_revision=0, historicos=0,
             tipos={k: dict(tipo=k, pallets=0, segundos=0, pausas=0, esperado=0, sin_objetivo=False) for k in TIPOS}))
         group['asignados'] += task['pallets_asignados']

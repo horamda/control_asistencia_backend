@@ -1,6 +1,6 @@
 # FichaYA — entrega del módulo Almacén a Flutter
 
-Contrato **1.62.0**, 16/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
+Contrato **1.63.0**, 16/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
 
 ## Responsabilidades
 
@@ -194,3 +194,10 @@ Antes de publicar Flutter comprobar:
 - Navegación desde ambas notificaciones y consultas de fotos privadas con sesión vigente.
 
 Backend: migraciones `20261215_01`, `_02`, `_03`, `_04`, `20261216_01_tareas_periodicidad` y `20261216_02_tareas_horarios` aplicadas antes de habilitar la funcionalidad en Flutter; bootstrap las integra. El proceso scheduler debe estar activo para generar semanas recurrentes. No crear asignaciones duplicadas desde Flutter como alternativa al scheduler.
+
+
+## Objetivos configurables y semáforo (1.63.0)
+
+Leer `objetivo_general` desde `/vacios/config` y desde cada detalle. El de config corresponde al año actual; el del detalle al año de la fecha de asignación. No reemplazar uno por otro ni fijar 4,5 en Dart. Los valores se cargan en KPIs → Objetivos; Clasificación → Objetivos permite vincular el KPI y abrir su edición.
+
+Cada tarjeta mantiene su ID independiente. Mostrar `kpi_productividad` del detalle/respuesta de acción: valor, objetivo, porcentaje, estado, escala_max y angulo. `sin_objetivo` y `sin_datos` se muestran grises con texto. No interpretar ausencia como cero. Refrescar al abrir tarjeta, volver a primer plano y completar una acción, porque el objetivo anual puede cambiar en administración. No hay push específico por cambio de objetivo. Ver [esquema y ejemplo](vacios_mobile.md#objetivo-anual-y-semáforo-mobile-1630).

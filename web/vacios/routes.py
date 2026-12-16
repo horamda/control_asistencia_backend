@@ -53,13 +53,14 @@ def index():
     if desde > hasta or (hasta - desde).days > 366:
         raise service.VaciosError('Seleccione un período de hasta 366 días, con Desde anterior a Hasta.')
     rows, dashboard = service.dashboard(empresa_id, desde, hasta)
-    kpi_general = service.productivity_kpi(sum(r['pallets'] for r in dashboard), sum(r['segundos'] for r in dashboard))
     with repo.transaction(read_only=True) as c:
+        objetivo_general = service.kpi_service.configuration(c, empresa_id, desde.year, hasta.year)
         plans = repo.all_rows(c, '''SELECT p.*, COALESCE(SUM(t.pallets_asignados),0) asignados
             FROM cv_planes p LEFT JOIN cv_tareas t ON t.plan_id=p.id AND t.estado<>'cancelada' WHERE p.empresa_id=%s
             AND p.fecha BETWEEN %s AND %s GROUP BY p.id ORDER BY p.fecha DESC, p.id DESC''', (empresa_id, desde, hasta))
+    kpi_general = service.kpi_service.apply_targets(rows, dashboard, objetivo_general)
     return render_template('vacios/index.html', empresa_id=empresa_id, empresas=empresas, rows=rows,
-        dashboard=dashboard, plans=plans, desde=desde, hasta=hasta, kpi_general=kpi_general)
+        dashboard=dashboard, plans=plans, desde=desde, hasta=hasta, kpi_general=kpi_general, objetivo_general=objetivo_general)
 
 
 @vacios_web_bp.route('/planificar', methods=['GET', 'POST'])
@@ -182,10 +183,14 @@ def objectives():
     empresa_id, _ = scope()
     with repo.transaction(read_only=True) as c:
         rows = service.tramos.objectives(c, empresa_id)
+        year = service.integer(request.args.get('anio', service.now_local().year), 'Año', 2000, 2200)
+        general = service.kpi_service.configuration(c, empresa_id, year, year)
+        candidates = repo.all_rows(c, "SELECT id,nombre,unidad FROM kpis_definicion WHERE empresa_id=%s AND activo=1 AND tipo_acumulacion='promedio' ORDER BY nombre", (empresa_id,))
+        candidates = [k for k in candidates if (k['unidad'] or '').lower().replace(' ', '') in service.kpi_service.RATE_UNITS]
         history = repo.all_rows(c, 'SELECT * FROM cv_objetivos WHERE empresa_id=%s ORDER BY id DESC LIMIT 100', (empresa_id,))
     for row in rows:
         row.update(id=row['tipo'], nombre=row['tipo'].capitalize(), version=row['id'] or '', activo=int(row['pallets_hora'] is not None))
-    return render_template('vacios/objectives.html', empresa_id=empresa_id, rows=rows, history=history)
+    return render_template('vacios/objectives.html', empresa_id=empresa_id, rows=rows, history=history, general=general, candidates=candidates, year=year)
 
 
 @vacios_web_bp.post('/objetivos/<kind>')
@@ -197,4 +202,14 @@ def save_objective(kind):
     data['tipo'] = kind
     service.tramos.save_objective(empresa_id, session['user_id'], data)
     flash('Objetivo guardado. Se aplicará a las asignaciones que se inicien a partir de ahora.', 'success')
+    return redirect(url_for('vacios_web.objectives', empresa_id=empresa_id))
+
+
+@vacios_web_bp.post('/configuracion-kpi')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'editar')
+def link_kpi():
+    empresa_id, _ = scope()
+    service.kpi_service.save_link(empresa_id, session['user_id'], request.form)
+    flash('KPI vinculado. Los objetivos se administran en KPIs por sector y año.', 'success')
     return redirect(url_for('vacios_web.objectives', empresa_id=empresa_id))

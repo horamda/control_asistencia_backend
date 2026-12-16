@@ -65,6 +65,11 @@ def database(monkeypatch):
         from scripts.migrate_20261216_03_vacios_tramos import migrate_cursor as migrate_segments
         migrate_segments(c)
         migrate_segments(c)
+        c.execute("CREATE TABLE kpis_definicion (id INT UNSIGNED PRIMARY KEY, empresa_id INT, sector_id INT, nombre VARCHAR(120), unidad VARCHAR(60), activo INT, tipo_acumulacion VARCHAR(20))")
+        c.execute("CREATE TABLE kpis_sector_objetivo (empresa_id INT,sector_id INT,kpi_id INT,anio INT,objetivo_valor DECIMAL(14,4),condicion VARCHAR(20))")
+        from scripts.migrate_20261216_04_vacios_kpi import migrate_cursor as migrate_kpi
+        migrate_kpi(c)
+        migrate_kpi(c)
         db.commit()
         monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8))
         yield connect

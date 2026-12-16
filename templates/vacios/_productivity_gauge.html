@@ -1,8 +1,8 @@
 {% macro gauge(kpi, title) %}
 <article class="cv-card cv-gauge-card cv-status-{{ kpi.estado }}">
   <h3>{{ title }}</h3>
-  <svg class="cv-gauge" viewBox="0 0 220 130" role="img" aria-label="{{ title }}: {{ kpi.valor if kpi.valor is not none else 'sin datos' }} pallets por hora; objetivo 4,5">
-    {% if kpi.valor is none %}<path class="cv-gauge-empty" d="M20 110 A90 90 0 0 1 200 110"/>
+  <svg class="cv-gauge" viewBox="0 0 220 130" role="img" aria-label="{{ title }}: {{ kpi.valor if kpi.valor is not none else 'sin datos' }} pallets por hora; objetivo {{ kpi.objetivo if kpi.objetivo is not none else 'sin configurar' }}">
+    {% if kpi.angulo is none %}<path class="cv-gauge-empty" d="M20 110 A90 90 0 0 1 200 110"/>
     {% else %}
     <path class="cv-gauge-red" d="M20 110 A90 90 0 0 1 200 110" pathLength="100" stroke-dasharray="60 40"/>
     <path class="cv-gauge-yellow" d="M20 110 A90 90 0 0 1 200 110" pathLength="100" stroke-dasharray="6.6667 93.3333" stroke-dashoffset="-60"/>
@@ -11,10 +11,10 @@
     <line class="cv-gauge-needle" x1="110" y1="110" x2="36" y2="110" transform="rotate({{ kpi.angulo }} 110 110)"/>
     <circle class="cv-gauge-pivot" cx="110" cy="110" r="6"/>
     {% endif %}
-    <text x="17" y="129">0</text><text x="176" y="129">6,75</text>
+    <text x="17" y="129">0</text><text x="176" y="129">{{ (kpi.escala_max|round(2))|string|replace('.', ',') if kpi.escala_max is not none else '' }}</text>
   </svg>
   <div class="cv-gauge-value">{{ ('%.2f'|format(kpi.valor))|replace('.', ',') if kpi.valor is not none else '—' }} <small>Pallets/h</small></div>
-  <span class="cv-traffic-status">{{ {'verde':'Objetivo alcanzado', 'amarillo':'Cerca del objetivo', 'rojo':'Por debajo del objetivo', 'sin_datos':'Sin datos evaluables'}[kpi.estado] }}</span>
-  <p class="cv-muted">Objetivo: <strong>4,5 pallets/h</strong>{% if kpi.porcentaje is not none %}<br>{{ kpi.porcentaje }}% del objetivo{% endif %}</p>
+  <span class="cv-traffic-status">{{ {'verde':'Objetivo alcanzado', 'amarillo':'Cerca del objetivo', 'rojo':'Por debajo del objetivo', 'sin_datos':'Sin datos evaluables', 'sin_objetivo':'Sin objetivo configurado'}[kpi.estado] }}</span>
+  <p class="cv-muted">Objetivo: <strong>{{ kpi.objetivo|string|replace('.', ',') if kpi.objetivo is not none else '—' }} pallets/h</strong>{% if kpi.porcentaje is not none %}<br>{{ kpi.porcentaje }}% del objetivo{% endif %}</p>
 </article>
 {% endmacro %}
