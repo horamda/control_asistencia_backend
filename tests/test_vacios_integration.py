@@ -62,6 +62,9 @@ def database(monkeypatch):
         from scripts.migrate_20261216_02_tareas_horarios import migrate_cursor as migrate_times
         migrate_times(c)
         migrate_times(c)
+        from scripts.migrate_20261216_03_vacios_tramos import migrate_cursor as migrate_segments
+        migrate_segments(c)
+        migrate_segments(c)
         db.commit()
         monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8))
         yield connect
@@ -83,7 +86,11 @@ def plan(assignments=None, **overrides):
 
 
 def payload(revision, **fields):
-    return dict(envio_id=str(uuid4()), revision=revision, **{'tipo_envases': 'propios', **fields})
+    if 'pallets_completos' in fields and 'desglose' not in fields:
+        amounts = dict(propios=0, competencia=0, mixtos=0)
+        amounts[fields.get('tipo_envases', 'propios')] = fields['pallets_completos'] * 50 + fields.get('cajones_adicionales', 0)
+        fields['desglose'] = amounts
+    return dict(envio_id=str(uuid4()), revision=revision, **{'tipo_envases': 'propios', 'tramo_id': 1, **fields})
 
 
 def photo():
@@ -277,32 +284,18 @@ def test_templates_render_and_escape_report_text(database):
         assert 'Nuevo motivo' in render_template('vacios/reasons.html', empresa_id=1, rows=[])
 
 
-def test_panel_operates_for_assigned_employee_and_audits_actor(database, monkeypatch):
+def test_panel_cannot_select_types_but_can_pause(database):
     task = plan()[0]['id']
-    app = Flask(__name__)
-    app.secret_key = 'panel-test'
-    app.register_blueprint(web.vacios_web_bp)
-    monkeypatch.setattr(auth, 'can_access_module', lambda *args: True)
-    monkeypatch.setattr(web, 'scope', lambda: (1, []))
-    client = app.test_client()
-    with client.session_transaction() as session:
-        session['user_id'] = 99
-    data = payload(0)
-    data['empleado_id'] = 11  # Untrusted form value must not change assignment ownership.
-    response = client.post(f'/clasificacion-vacios/asignaciones/{task}/operar/iniciar', data=data)
-    assert response.status_code == 302
+    with pytest.raises(service.VaciosError) as error:
+        service.command(1, 10, task, 'iniciar', payload(0), web_actor_id=99)
+    assert error.value.status == 403
+    service.command(1, 10, task, 'iniciar', payload(0))
+    service.command(1, 10, task, 'pausar', payload(1, motivo_id=1), web_actor_id=99)
     result = service.get_detail(task, 1)
-    assert result['empleado_id'] == 10 and result['estado'] == 'en_curso'
-    assert result['tipo'] is None  # El panel no define tipo, aunque lo envíe el formulario.
-    assert result['eventos'][-1]['actor_tipo'] == 'web'
     assert result['eventos'][-1]['actor_id'] == 99
-    assert client.post(f'/clasificacion-vacios/asignaciones/{task}/operar/iniciar', data=data).status_code == 302
-    assert len(service.get_detail(task, 1)['eventos']) == 2
-    monkeypatch.setattr(web, 'render_template', lambda *args, **kwargs: kwargs.get('message', ''))
-    response = client.post(f'/clasificacion-vacios/asignaciones/{task}/operar/reportar',
-                           data=payload(1, tipo='observacion', descripcion='Solo desde mobile'))
-    assert response.status_code == 403
-    assert service.get_detail(task, 1)['reportes'] == []
+    assert result['pausas'][0]['tramo_id'] == result['tramos'][0]['id']
+    with pytest.raises(service.VaciosError):
+        service.command(1, 10, task, 'finalizar', payload(2, pallets_completos=10, cajones_adicionales=0), web_actor_id=99)
 
 
 @pytest.mark.parametrize('value', [True, -1, '1.2', None, 'abc'])
@@ -332,14 +325,12 @@ def test_type_is_entered_by_each_worker_not_the_plan(database):
     assert service.get_detail(tasks[0]['id'], 1)['estado'] == 'pendiente'
     service.command(1, 10, tasks[0]['id'], 'iniciar', payload(0, tipo_envases='propios'))
     service.command(1, 11, tasks[1]['id'], 'iniciar', payload(0, tipo_envases='competencia'))
-    assert service.get_detail(tasks[0]['id'], 1)['tipo'] == 'propios'
-    assert service.get_detail(tasks[1]['id'], 1)['tipo'] == 'competencia'
+    assert service.get_detail(tasks[0]['id'], 1)['tramos'][0]['tipo'] == 'propios'
+    assert service.get_detail(tasks[1]['id'], 1)['tramos'][0]['tipo'] == 'competencia'
     with pytest.raises(service.VaciosError):
-        service.command(1, 10, tasks[0]['id'], 'finalizar', payload(1, tipo_envases='inventado', pallets_completos=10, cajones_adicionales=0))
-    service.command(1, 10, tasks[0]['id'], 'finalizar', payload(1, tipo_envases='mixtos', pallets_completos=10, cajones_adicionales=0))
-    assert service.get_detail(tasks[0]['id'], 1)['tipo'] == 'mixtos'
-    groups = service.dashboard(1, '2026-12-15', '2026-12-15')[1]
-    assert {row['tipo'] for row in groups} == {'mixtos', 'competencia'}
+        service.command(1, 10, tasks[0]['id'], 'finalizar', payload(1, tipo_envases='mixtos', pallets_completos=10, cajones_adicionales=0))
+    service.command(1, 10, tasks[0]['id'], 'finalizar', payload(1, pallets_completos=10, cajones_adicionales=0))
+    assert service.get_detail(tasks[0]['id'], 1)['tipo'] is None
 
 
 def test_type_migration_preserves_started_history_and_is_repeatable(database):

@@ -39,7 +39,9 @@ def config():
     with repo.transaction(read_only=True) as c:
         available = bool(repo.one(c, 'SELECT id FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s LIMIT 1', (emp['empresa_id'], emp['id'])))
         reasons = repo.all_rows(c, 'SELECT id, nombre, requiere_observacion FROM cv_motivos WHERE empresa_id=%s AND activo=1 ORDER BY nombre', (emp['empresa_id'],))
+        objectives = service.tramos.objectives(c, emp['empresa_id'])
     return jsonify(serialize(dict(habilitado=available, cajones_por_pallet=50, tipos=service.TIPOS,
+        version_contrato='1.62.0', registro_por_tramos=True, objetivos=objectives,
         motivos_pausa=reasons, max_fotos=5, max_foto_bytes=5 * 1024 * 1024,
         fecha_servidor=service.now_local(), zona_horaria='America/Argentina/Buenos_Aires')))
 
@@ -55,6 +57,7 @@ def assignments():
         active = repo.one(c, "SELECT id FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s AND estado IN ('en_curso','pausada')", (emp['empresa_id'], emp['id']))
     for row in rows:
         row.pop('empleado_activo', None)
+        row.pop('objetivos_snapshot', None)
     return jsonify(serialize(dict(items=rows, total=total, page=page,
         per_page=30, activa_id=active['id'] if active else None, fecha_servidor=service.now_local())))
 

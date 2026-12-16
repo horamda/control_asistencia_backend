@@ -7,6 +7,7 @@ from uuid import UUID
 from repositories import vacios_repository as repo
 from services.carga_service import CargaError, date_field, now_local, prepare_photos, text_field
 from services.actividad_operativa_service import ensure_free
+from services import vacios_tramos_service as tramos
 
 VaciosError = CargaError
 TIPOS = ('propios', 'competencia', 'mixtos')
@@ -46,6 +47,7 @@ def get_detail(task_id, empresa_id, empleado_id=None):
         plan = repo.one(c, 'SELECT * FROM cv_planes WHERE id=%s', (task['plan_id'],))
         task.update({key: plan[key] for key in ('fecha', 'sucursal_id', 'procedencia')})
         task['pausas'] = repo.all_rows(c, 'SELECT * FROM cv_pausas WHERE tarea_id=%s ORDER BY id', (task_id,))
+        task['tramos'] = repo.all_rows(c, 'SELECT * FROM cv_tramos WHERE tarea_id=%s ORDER BY id', (task_id,))
         task['reportes'] = repo.all_rows(c, 'SELECT * FROM cv_reportes WHERE tarea_id=%s ORDER BY id', (task_id,))
         photos = repo.all_rows(c, '''SELECT f.id, f.reporte_id FROM cv_fotos f JOIN cv_reportes r ON r.id=f.reporte_id
             WHERE r.tarea_id=%s ORDER BY f.id''', (task_id,))
@@ -53,8 +55,21 @@ def get_detail(task_id, empresa_id, empleado_id=None):
             report['fotos'] = [{'id': p['id'], 'url': f"/api/v1/mobile/vacios/fotos/{p['id']}"} for p in photos if p['reporte_id'] == report['id']]
         if empleado_id is None:
             task['eventos'] = repo.all_rows(c, 'SELECT * FROM cv_eventos WHERE tarea_id=%s ORDER BY id', (task_id,))
-    task['metricas'] = metrics(task, task['pausas'])
-    task['fecha_servidor'] = now_local()
+    now = now_local()
+    task['metricas'] = metrics(task, task['pausas'], now)
+    task['desglose'] = tramos.breakdown(task, task['tramos'], task['pausas'], now)
+    for segment in task['tramos']:
+        segment.pop('tarea_abierta', None)
+    task['tramo_activo_id'] = next((s['id'] for s in task['tramos'] if s['fin'] is None), None)
+    task['objetivos'] = json.loads(task.pop('objetivos_snapshot', None) or '[]')
+    used_types = {s['tipo'] for s in task['tramos']}
+    complete_targets = task['modo_registro'] == 'tramos' and bool(used_types) and all(r['objetivo_pallets_hora'] for r in task['desglose'] if r['tipo'] in used_types)
+    expected = sum(r['segundos_esperados'] or 0 for r in task['desglose']) if complete_targets and task['estado'] != 'cancelada' else None
+    task['metricas']['segundos_esperados'] = expected
+    effective = task['metricas']['segundos_efectivos']
+    task['metricas']['rendimiento_pct'] = expected / effective * 100 if expected is not None and effective else None
+    task['metricas']['desvio_segundos'] = effective - expected if expected is not None else None
+    task['fecha_servidor'] = now
     return task
 
 
@@ -82,7 +97,7 @@ def create_plan(empresa_id, actor_id, data, assignments):
             pallets_disponibles=available, procedencia=origin, creado_por=actor_id, creado_at=now_local()))
         for employee, qty in employees:
             task_id = repo.insert(c, 'cv_tareas', dict(plan_id=plan_id, empresa_id=empresa_id, empleado_id=employee['id'],
-                empleado_nombre=f"{employee['apellido']} {employee['nombre']}", pallets_asignados=qty))
+                empleado_nombre=f"{employee['apellido']} {employee['nombre']}", pallets_asignados=qty, modo_registro='tramos'))
             audit(c, task_id, 'web', actor_id, 'asignar', {'pallets': qty})
     return plan_id
 
@@ -93,8 +108,10 @@ def audit(c, task_id, actor_type, actor_id, action, data, envio_id=None, digest=
 
 
 def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_actor_id=None):
-    if action not in ('iniciar', 'pausar', 'reanudar', 'finalizar', 'reportar'):
+    if action not in ('iniciar', 'pausar', 'reanudar', 'finalizar', 'reportar', 'cambiar_tipo'):
         raise VaciosError('Acción desconocida.', 404)
+    if web_actor_id is not None and action in ('iniciar', 'cambiar_tipo', 'reportar'):
+        raise VaciosError('El operario registra tipos, cantidades y evidencias desde FichaYA.', 403)
     try:
         envio_id = str(UUID(str(data.get('envio_id'))))
     except (ValueError, TypeError, AttributeError):
@@ -123,6 +140,7 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
         if task['revision'] != revision:
             raise VaciosError('La asignación cambió. Actualice el detalle antes de continuar.', 409)
         state, now = task['estado'], now_local()
+        segment = repo.one(c, 'SELECT * FROM cv_tramos WHERE tarea_id=%s AND fin IS NULL FOR UPDATE', (task_id,))
         if action == 'iniciar':
             if state != 'pendiente':
                 raise VaciosError('Solo se puede iniciar una tarea pendiente.', 409)
@@ -134,6 +152,18 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
             if web_actor_id is None and kind not in TIPOS:
                 raise VaciosError('Indique tipo_envases: propios, competencia o mixtos.')
             c.execute("UPDATE cv_tareas SET estado='en_curso', inicio=%s, tipo=%s WHERE id=%s", (now, kind, task_id))
+            repo.one(c, 'SELECT id FROM empresas WHERE id=%s FOR UPDATE', (empresa_id,))
+            snapshot = tramos.objectives(c, empresa_id)
+            c.execute("UPDATE cv_tareas SET modo_registro='tramos', tipo=NULL, objetivos_snapshot=%s WHERE id=%s", (json.dumps(snapshot), task_id))
+            repo.insert(c, 'cv_tramos', dict(tarea_id=task_id, tipo=kind, inicio=now))
+        elif action == 'cambiar_tipo':
+            if state != 'en_curso' or not segment:
+                raise VaciosError('Cambie de tipo con un tramo en curso y sin pausa.', 409)
+            kind = data.get('tipo_envases')
+            if kind not in TIPOS:
+                raise VaciosError('Indique el próximo tipo de envases.')
+            close_segment(c, segment, now, data)
+            repo.insert(c, 'cv_tramos', dict(tarea_id=task_id, tipo=kind, inicio=now))
         elif action == 'pausar':
             if state != 'en_curso':
                 raise VaciosError('Solo puede pausar una tarea en curso.', 409)
@@ -142,7 +172,7 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
             if not reason:
                 raise VaciosError('Motivo inválido o inactivo.')
             note = text_field(data, 'observacion', 2000, required=bool(reason['requiere_observacion']))
-            repo.insert(c, 'cv_pausas', dict(tarea_id=task_id, motivo_id=reason_id, motivo_nombre=reason['nombre'], observacion=note, inicio=now))
+            repo.insert(c, 'cv_pausas', dict(tarea_id=task_id, tramo_id=segment['id'] if segment else None, motivo_id=reason_id, motivo_nombre=reason['nombre'], observacion=note, inicio=now))
             c.execute("UPDATE cv_tareas SET estado='pausada' WHERE id=%s", (task_id,))
         elif action == 'reanudar':
             if state != 'pausada':
@@ -152,12 +182,29 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
         elif action == 'finalizar':
             if state not in ('en_curso', 'pausada'):
                 raise VaciosError('Solo puede finalizar una tarea activa.', 409)
-            kind = data.get('tipo_envases', task.get('tipo')) if web_actor_id is None else task.get('tipo')
-            if kind not in TIPOS:
-                raise VaciosError('El operario debe informar el tipo de envases desde FichaYA antes de cerrar.')
-            pallets = integer(data.get('pallets_completos'), 'Pallets completos')
-            extra = integer(data.get('cajones_adicionales'), 'Cajones adicionales', 0, 49)
-            actual = pallets * 50 + extra
+            if task['modo_registro'] == 'tramos':
+                if web_actor_id is not None:
+                    raise VaciosError('El operario confirma el desglose desde FichaYA.', 403)
+                if not segment:
+                    raise VaciosError('No hay tramo activo.', 409)
+                close_segment(c, segment, now, data)
+                sums = {k: 0 for k in TIPOS}
+                for s in repo.all_rows(c, 'SELECT tipo,cajones_reales FROM cv_tramos WHERE tarea_id=%s', (task_id,)):
+                    sums[s['tipo']] += s['cajones_reales']
+                submitted = data.get('desglose')
+                if not isinstance(submitted, dict) or set(submitted) != set(TIPOS):
+                    raise VaciosError('Confirme desglose con cajones de propios, competencia y mixtos, incluidos ceros.')
+                if {k: integer(submitted[k], k, maximum=2000000000) for k in TIPOS} != sums:
+                    raise VaciosError('El desglose no coincide con las cantidades de los tramos.')
+                actual = sum(sums.values())
+                if actual > 2000000000:
+                    raise VaciosError('La cantidad total excede el límite.')
+                kind = None
+            else:
+                kind = data.get('tipo_envases', task.get('tipo')) if web_actor_id is None else task.get('tipo')
+                if kind not in TIPOS:
+                    raise VaciosError('El operario debe informar el tipo de envases desde FichaYA antes de cerrar.')
+                actual = quantity(data)
             note = text_field(data, 'observacion', 2000, required=actual != task['pallets_asignados'] * 50)
             c.execute('UPDATE cv_pausas SET fin=%s WHERE tarea_id=%s AND fin IS NULL', (now, task_id))
             c.execute("UPDATE cv_tareas SET estado='finalizada', fin=%s, cajones_reales=%s, observacion_cierre=%s, tipo=%s WHERE id=%s", (now, actual, note, kind, task_id))
@@ -168,6 +215,11 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
             if kind not in ('faltante', 'observacion'):
                 raise VaciosError('Tipo de reporte inválido.')
             note = text_field(data, 'descripcion', 2000)
+            report_segment = None
+            if task['modo_registro'] == 'tramos':
+                report_segment = integer(data.get('tramo_id'), 'Tramo', 1, 9223372036854775807)
+                if not repo.one(c, 'SELECT id FROM cv_tramos WHERE id=%s AND tarea_id=%s', (report_segment, task_id)):
+                    raise VaciosError('Tramo ajeno a la asignación.', 404)
             amount, unit = None, None
             if kind == 'faltante':
                 if not photos:
@@ -176,7 +228,7 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
                 unit = data.get('unidad')
                 if unit not in ('envases', 'cajones'):
                     raise VaciosError('Indique envases o cajones.')
-            report_id = repo.insert(c, 'cv_reportes', dict(tarea_id=task_id, tipo=kind, descripcion=note,
+            report_id = repo.insert(c, 'cv_reportes', dict(tarea_id=task_id, tramo_id=report_segment, tipo=kind, descripcion=note,
                 cantidad=amount, unidad=unit, camion=text_field(data, 'camion', 120, False),
                 cliente=text_field(data, 'cliente', 200, False), referencia=text_field(data, 'referencia', 120, False), creado_at=now))
             for photo in photos:
@@ -185,6 +237,16 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
         audit(c, task_id, 'web' if web_actor_id is not None else 'empleado',
               web_actor_id if web_actor_id is not None else empleado_id, action, payload, envio_id, digest)
     return True
+
+
+def quantity(data):
+    return integer(data.get('pallets_completos'), 'Pallets completos') * 50 + integer(data.get('cajones_adicionales'), 'Cajones adicionales', 0, 49)
+
+
+def close_segment(c, segment, now, data):
+    actual = quantity(data)
+    note = text_field(data, 'observacion_tramo', 2000, required=actual == 0)
+    c.execute('UPDATE cv_tramos SET fin=%s,cajones_reales=%s,observacion=%s WHERE id=%s', (now, actual, note, segment['id']))
 
 
 def save_reason(empresa_id, data):
@@ -214,6 +276,7 @@ def cancel(empresa_id, actor_id, task_id, data):
             raise VaciosError('No puede anular una asignación aprobada o ya anulada.', 409)
         now = now_local()
         c.execute('UPDATE cv_pausas SET fin=%s WHERE tarea_id=%s AND fin IS NULL', (now, task_id))
+        c.execute('UPDATE cv_tramos SET fin=%s WHERE tarea_id=%s AND fin IS NULL', (now, task_id))
         c.execute("""UPDATE cv_tareas SET estado='cancelada',motivo_anulacion=%s,anulada_at=%s,anulada_por=%s,
             fin=COALESCE(fin,CASE WHEN inicio IS NOT NULL THEN %s ELSE NULL END),revision=revision+1 WHERE id=%s""",
             (reason, now, actor_id, now, task_id))
@@ -253,28 +316,55 @@ def review(empresa_id, actor_id, task_id, data):
 def dashboard(empresa_id, desde, hasta):
     with repo.transaction(read_only=True) as c:
         rows = repo.tasks(c, empresa_id, desde=desde, hasta=hasta)
-        pauses = repo.all_rows(c, '''SELECT x.* FROM cv_pausas x JOIN cv_tareas t ON t.id=x.tarea_id
-            JOIN cv_planes p ON p.id=t.plan_id WHERE t.empresa_id=%s AND p.fecha BETWEEN %s AND %s''', (empresa_id, desde, hasta))
-    by_task = defaultdict(list)
+        pauses = repo.all_rows(c, """SELECT x.* FROM cv_pausas x JOIN cv_tareas t ON t.id=x.tarea_id
+            JOIN cv_planes p ON p.id=t.plan_id WHERE t.empresa_id=%s AND p.fecha BETWEEN %s AND %s""", (empresa_id, desde, hasta))
+        segments = repo.all_rows(c, """SELECT x.* FROM cv_tramos x JOIN cv_tareas t ON t.id=x.tarea_id
+            JOIN cv_planes p ON p.id=t.plan_id WHERE t.empresa_id=%s AND p.fecha BETWEEN %s AND %s""", (empresa_id, desde, hasta))
+    by_task, by_segment = defaultdict(list), defaultdict(list)
     for pause in pauses:
         by_task[pause['tarea_id']].append(pause)
+    for segment in segments:
+        by_segment[segment['tarea_id']].append(segment)
     groups = {}
     for task in rows:
         task['metricas'] = metrics(task, by_task[task['id']])
+        task['desglose'] = tramos.breakdown(task, by_segment[task['id']], by_task[task['id']], now_local())
         if task['estado'] == 'cancelada':
             continue
-        key = (task['empleado_id'], task['tipo'])
-        group = groups.setdefault(key, dict(nombre=task['empleado_nombre'], tipo=task['tipo'], asignados=0,
-            aprobados=0, cajones=0, segundos=0, pausas=0, pendientes_revision=0))
+        group = groups.setdefault(task['empleado_id'], dict(nombre=task['empleado_nombre'], asignados=0,
+            aprobados=0, cajones=0, segundos=0, pausas=0, pendientes_revision=0, historicos=0,
+            tipos={k: dict(tipo=k, pallets=0, segundos=0, pausas=0, esperado=0, sin_objetivo=False) for k in TIPOS}))
         group['asignados'] += task['pallets_asignados']
         group['pendientes_revision'] += task['estado'] == 'finalizada'
-        if task['estado'] == 'aprobada':
-            group['aprobados'] += task['pallets_asignados']
-            group['cajones'] += task['cajones_reales']
-            group['segundos'] += task['metricas']['segundos_efectivos']
-            group['pausas'] += task['metricas']['segundos_pausa']
+        if task['estado'] != 'aprobada':
+            continue
+        group['aprobados'] += task['pallets_asignados']
+        group['cajones'] += task['cajones_reales'] or 0
+        group['segundos'] += task['metricas']['segundos_efectivos']
+        group['pausas'] += task['metricas']['segundos_pausa']
+        if task['modo_registro'] != 'tramos':
+            group['historicos'] += 1
+            continue
+        for item in task['desglose']:
+            target = group['tipos'][item['tipo']]
+            target['pallets'] += item['pallets_reales'] or 0
+            target['segundos'] += item['segundos_efectivos']
+            target['pausas'] += item['segundos_pausa']
+            target['esperado'] += item['segundos_esperados'] or 0
+            if (item['cajones_reales'] or any(s['tipo'] == item['tipo'] for s in by_segment[task['id']])) and item['objetivo_pallets_hora'] is None:
+                target['sin_objetivo'] = True
     for group in groups.values():
         group['pallets'] = group['cajones'] / 50
         group['pallets_hora'] = round(group['pallets'] * 3600 / group['segundos'], 2) if group['segundos'] else None
         group['cumplimiento'] = round(group['pallets'] / group['aprobados'] * 100, 1) if group['aprobados'] else None
+        group['tipos'] = list(group['tipos'].values())
+        for item in group['tipos']:
+            item['pallets_hora'] = round(item['pallets'] * 3600 / item['segundos'], 2) if item['segundos'] else None
+            item['objetivo'] = round(item['pallets'] * 3600 / item['esperado'], 2) if item['esperado'] and not item['sin_objetivo'] else None
+            item['rendimiento'] = round(item['esperado'] / item['segundos'] * 100, 1) if item['segundos'] and not item['sin_objetivo'] else None
+            item['desvio'] = item['segundos'] - item['esperado'] if not item['sin_objetivo'] else None
+        comparable = not group['historicos'] and not any(t['sin_objetivo'] for t in group['tipos'])
+        expected = sum(t['esperado'] for t in group['tipos'])
+        group['rendimiento'] = round(expected / group['segundos'] * 100, 1) if comparable and group['segundos'] else None
+        group['desvio'] = group['segundos'] - expected if comparable else None
     return rows, list(groups.values())

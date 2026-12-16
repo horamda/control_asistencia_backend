@@ -1,3 +1,11 @@
+## 1.62.0 — 2026-12-16
+
+- Clasificación por tramos con tiempos, pausas y cantidades por tipo. Cierre exige resumen de los tres tipos, incluidos ceros.
+- `cambiar_tipo` cierra/abre atómicamente; reportes con `tramo_id`; objetivos por empresa versionados y congelados al iniciar.
+- Dashboard desglosado, tiempo esperado ponderado, rendimiento y desvío. Históricos sin desglose inventado.
+- Una tarjeta por asignación; clave `(modulo,id)` en bandeja. Flutter pendiente: adaptar flujo antes de habilitar.
+- Migración repetible `20261216_03_vacios_tramos`, registrada en bootstrap.
+
 ## 1.61.0 — 2026-12-16
 
 - Horarios opcionales en catálogo y planificador: hasta 24 horarios por fila, modificables por el supervisor; una asignación por fecha y horario, sin duplicar al guardar otra vez.

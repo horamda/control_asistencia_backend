@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.61.0
+Version de contrato: 1.62.0
+
+- **Vacíos por tramos (1.62.0):** cantidades y tiempos por propios, competencia y mixtos; objetivos versionados; nueva acción `cambiar_tipo`, cierre con `desglose` obligatorio y reportes con `tramo_id`. Una tarjeta por asignación. Requiere adaptar solicitudes Flutter; ver [contrato vigente](vacios_mobile.md).
 
 - **Varias ejecuciones diarias por horario (1.61.0):** cada horario de una tarea genera una asignación independiente. Listado, detalle y bandeja unificada incorporan `hora_programada`, `programada_at` y `atrasada`. Las tareas sin horario siguen vigentes. El cronómetro se inicia con la acción del empleado. Ver [guía Flutter](fichaya_almacen_flutter.md#horarios-y-varias-ejecuciones-del-mismo-día-1610).
 
@@ -12,7 +14,7 @@ Version de contrato: 1.61.0
 
 - **Tareas diarias (1.58.0):** catálogo, planificador semanal administrativo, frecuencias diaria/semanal/mensual, tiempos, pausas y evidencias. API `/api/v1/mobile/tareas` y bandeja unificada con vacíos. Ver [contrato e integración Flutter](tareas_diarias_mobile.md). Flutter se implementa por separado.
 
-- **Tipo de envases informado por el operario (1.57.0):** el supervisor solo asigna pallets totales. Cada asignación comienza con `tipo:null`; `POST /vacios/asignaciones/{id}/iniciar` requiere `tipo_envases` (`propios`, `competencia`, `mixtos`). Puede confirmarse/corregirse al finalizar. Requiere migración `20261215_02_vacios_tipo_operario`. Ver [contrato FichaYA](vacios_mobile.md).
+- **Tipo de envases informado por el operario (1.57.0):** el supervisor solo asigna pallets totales. Cada asignación comienza con `tipo:null`; `POST /vacios/asignaciones/{id}/iniciar` requiere `tipo_envases` (`propios`, `competencia`, `mixtos`). En 1.62.0 esta regla solo aplica a registros históricos; los nuevos usan tramos. Requiere migración `20261215_02_vacios_tipo_operario`. Ver [contrato FichaYA](vacios_mobile.md).
 
 - **Clasificación de vacíos (1.56.0):** asignaciones del supervisor, cronómetro persistente, pausas con motivos, cierre de cantidades reales y reportes con fotos obligatorias para faltantes. Nueva API `/api/v1/mobile/vacios`. Ver [contrato e integración FichaYA](vacios_mobile.md). Requiere migración del backend antes de habilitar el acceso en Flutter.
 

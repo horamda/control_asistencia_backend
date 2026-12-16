@@ -173,3 +173,27 @@ def edit_reason(reason_id):
 def photo(photo_id):
     empresa_id, _ = scope()
     return private_photo(repo.photo(photo_id, empresa_id))
+
+
+@vacios_web_bp.get('/objetivos')
+@permission_required('clasificacion_vacios', 'ver')
+def objectives():
+    empresa_id, _ = scope()
+    with repo.transaction(read_only=True) as c:
+        rows = service.tramos.objectives(c, empresa_id)
+        history = repo.all_rows(c, 'SELECT * FROM cv_objetivos WHERE empresa_id=%s ORDER BY id DESC LIMIT 100', (empresa_id,))
+    for row in rows:
+        row.update(id=row['tipo'], nombre=row['tipo'].capitalize(), version=row['id'] or '', activo=int(row['pallets_hora'] is not None))
+    return render_template('vacios/objectives.html', empresa_id=empresa_id, rows=rows, history=history)
+
+
+@vacios_web_bp.post('/objetivos/<kind>')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'editar')
+def save_objective(kind):
+    empresa_id, _ = scope()
+    data = request.form.to_dict()
+    data['tipo'] = kind
+    service.tramos.save_objective(empresa_id, session['user_id'], data)
+    flash('Objetivo guardado. Se aplicará a las asignaciones que se inicien a partir de ahora.', 'success')
+    return redirect(url_for('vacios_web.objectives', empresa_id=empresa_id))

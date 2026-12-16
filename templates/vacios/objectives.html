@@ -1,0 +1,29 @@
+{% extends 'vacios/layout.html' %}
+{% block extra_head %}{{ super() }}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/almacen-catalogo.css') }}">
+{% endblock %}
+{% block vacios_content %}
+<div class="concept-page">
+  <header class="concept-heading"><div><h3>Objetivos por tipo de envases</h3><p>Pallets por hora efectiva, sin pausas. Los cambios se aplican al iniciar nuevas asignaciones. Desactivar conserva el historial.</p></div></header>
+  <section class="concept-catalog">
+    <div class="concept-toolbar"><label class="concept-search">Buscar tipo<input type="search" id="catalog-search"></label><label>Estado<select id="catalog-filter"><option value="">Todos</option><option value="1">Configurados</option><option value="0">Sin objetivo</option></select></label><span id="catalog-count" aria-live="polite"></span></div>
+    <div class="table-responsive"><table class="concept-table"><thead><tr><th>Tipo</th><th>Objetivo pallets/h</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+    {% for r in rows %}<tr data-catalog-row data-name="{{ r.nombre }}" data-active="{{ r.activo }}"><td>{{ r.nombre }}</td><td>{{ r.pallets_hora if r.pallets_hora is not none else '—' }}</td><td>{{ 'Configurado' if r.activo else 'Sin objetivo' }}</td><td><button type="button" class="concept-secondary" data-catalog-edit="{{ r.id }}" data-action="{{ url_for('vacios_web.save_objective', kind=r.tipo) }}">{{ 'Editar' if can_web('clasificacion_vacios','editar') else 'Ver' }}</button></td></tr>{% endfor %}
+    </tbody></table></div><p id="catalog-empty" hidden>Sin resultados.</p>
+  </section>
+</div>
+<dialog id="catalog-dialog" class="concept-dialog almacen-dialog almacen-dialog-small" aria-labelledby="catalog-title" data-edit-title="Editar objetivo" data-view-title="Consultar objetivo" data-can-edit="{{ 1 if can_web('clasificacion_vacios','editar') else 0 }}">
+<form method="post" id="catalog-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}"><input type="hidden" name="version" data-catalog-field>
+<header><h3 id="catalog-title">Editar objetivo</h3><button type="button" data-catalog-close class="concept-secondary" aria-label="Cerrar">×</button></header>
+<div class="concept-dialog-body"><fieldset id="catalog-fields" class="almacen-fields">
+<label>Tipo<input name="nombre" data-catalog-field readonly></label>
+<label>Pallets/h efectiva<input name="pallets_hora" data-catalog-field type="number" min="0.001" max="1000000" step="0.001"></label>
+<label>Estado<select name="activo" data-catalog-field><option value="1">Configurado</option><option value="0">Sin objetivo</option></select></label>
+</fieldset></div><footer><button type="button" class="concept-secondary" data-catalog-close>Cancelar</button><button id="catalog-save" type="submit">Guardar</button></footer>
+</form></dialog>
+<section class="cv-card"><h3>Últimos 100 cambios</h3><div class="table-responsive"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Pallets/h</th><th>Usuario</th></tr></thead><tbody>{% for h in history %}<tr><td>{{ h.creado_at }}</td><td>{{ h.tipo }}</td><td>{{ h.pallets_hora if h.pallets_hora is not none else 'Desactivado' }}</td><td>#{{ h.creado_por }}</td></tr>{% else %}<tr><td colspan="4">Todavía no hay objetivos configurados. No se evaluarán desvíos hasta configurarlos.</td></tr>{% endfor %}</tbody></table></div></section>
+<script type="application/json" id="catalog-data">{{ rows|tojson }}</script>
+<script src="{{ url_for('static', filename='js/almacen_catalogo.js') }}" defer></script>
+{% endblock %}

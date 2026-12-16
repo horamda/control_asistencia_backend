@@ -10,6 +10,7 @@
     <a class="chip" href="{{ url_for('vacios_web.index', empresa_id=empresa_id) }}">Operación y productividad</a>
     {% if can_web('clasificacion_vacios', 'crear') %}<a class="chip" href="{{ url_for('vacios_web.plan', empresa_id=empresa_id) }}">Planificar trabajo</a>{% endif %}
     <a class="chip" href="{{ url_for('vacios_web.reasons', empresa_id=empresa_id) }}">Motivos de pausa</a>
+    <a class="chip" href="{{ url_for('vacios_web.objectives', empresa_id=empresa_id) }}">Objetivos por tipo</a>
   </nav>
   {% block vacios_content %}{% endblock %}
 </section>
