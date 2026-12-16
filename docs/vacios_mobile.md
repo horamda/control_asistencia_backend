@@ -1,127 +1,121 @@
-# Clasificación de envases vacíos — contrato FichaYA 1.63.0
+# Clasificación de envases vacíos — contrato FichaYA 1.64.0
 
-## Alcance y despliegue
+## Cambio de planificación
 
-Backend y panel implementan tramos por tipo; Flutter se implementa por separado. Ejecutar `python scripts/migrate_20261216_03_vacios_tramos.py` después de migraciones previas de vacíos y anulaciones. Es repetible e incluida en bootstrap. Agrega `cv_tramos`, `cv_objetivos`, modo de registro, copia de objetivos y vínculos desde pausas/reportes. Incluir estas tablas y fotos en backups.
+**El supervisor define ahora cantidad y tipo de envases desde el panel. Cada combinación de operario y tipo genera una asignación independiente.** Flutter ejecuta la asignación, sin elegir ni cambiar su tipo.
 
-El supervisor asigna **solo pallets totales**, empleado y fecha. Puede haber varias asignaciones por empleado y día. Cada una tiene su propio ID, cronómetro, pausas, evidencias, cantidades, revisión y anulación. Flutter muestra **una tarjeta independiente por asignación**, nunca agrupa por empleado/fecha/tipo. En bandeja unificada la clave es `(modulo,id)`: tareas y vacíos pueden compartir ID numérico.
+Ejemplo del mismo plan, fecha y operario:
 
-El operario selecciona tipo al iniciar y registra cambios durante el trabajo. Cada tramo procesa `propios`, `competencia` o `mixtos`. Mixtos identifica pallets con material mezclado: no volver a contar sus envases dentro de propios/competencia. Unidad fija: litro retornable, **50 cajones por pallet**. No se asume cantidad de envases por cajón.
+| Asignación | Tipo | Pallets | Gestión |
+|---|---|---:|---|
+| 101 | propios | 1 | Cronómetro, pausas, evidencias, cierre y revisión propios |
+| 102 | mixtos | 1 | Cronómetro, pausas, evidencias, cierre y revisión propios |
+| 103 | competencia | 1 | Cronómetro, pausas, evidencias, cierre y revisión propios |
 
-Panel `/clasificacion-vacios/`: permisos `ver`, `crear` (planes/motivos), `editar` (objetivos, motivos, pausas y anulaciones), `aprobar` (producción/faltantes). Inicios, cambios de tipo y cierres nuevos corresponden al operario; el panel puede pausar/reanudar con auditoría del usuario administrativo. Se conserva el cierre administrativo anterior solo para históricas ya iniciadas con tipo conocido. Sin altas/asignaciones mobile, edición retroactiva de tramos ni cronometraje offline.
+Son **tres tarjetas y tres IDs**, no tres tramos dentro de una tarjeta. Una cantidad de 5 pallets propios en una casilla crea una asignación de 5 pallets, no cinco asignaciones. Cada alta posterior en otro plan permite más asignaciones del mismo tipo/operario/día.
 
-### Compatibilidad
+Panel: disponibilidad por tipo, distribución por operario y tipo, fecha y sucursal. El total es la suma de los tres tipos. Valida el saldo de cada tipo; no compensa exceso de propios con disponibles de competencia. Hasta 200 operarios y 600 asignaciones por plan. Ceros no generan registros. Valores enteros, 0..1000000 disponibles por tipo; asignaciones 1..1000000 pallets. El personal predeterminado sigue siendo Almacén / Operario interno.
 
-**Actualizar el flujo Flutter antes de habilitarlo: las solicitudes de cierre/reporte cambian.**
+## Despliegue y compatibilidad
 
-- Todas las pendientes, incluidas anteriores a la migración, pasan a `modo_registro:"tramos"` al iniciar. No se puede optar por el flujo anterior.
-- Ya iniciadas/finalizadas/aprobadas conservan `modo_registro:"historico"`, tipo, tiempos y cantidades. No se fabrican tramos ni objetivos históricos.
-- En modo tramos, `asignacion.tipo` permanece null: leer `tramos[].tipo`. No interpretar ese null como falta de selección después de iniciar.
-- Solo históricas activas usan cierre anterior: pallets_completos, cajones_adicionales, tipo_envases opcional si conocido y observacion cuando difiere de lo asignado. No admiten cambiar_tipo; reportes pueden omitir tramo_id.
+Migración repetible `scripts/migrate_20261216_05_vacios_plan_tipo.py`, incluida en bootstrap, después de las anteriores. Agrega disponibilidad por tipo a cv_planes y permite una asignación por operario/tipo en cada plan. No modifica ni divide registros existentes; no inventa su planificación por tipo.
+
+Antes de habilitar la nueva UX, actualizar Flutter para discriminar por `modo_registro`:
+
+| modo_registro | Comportamiento |
+|---|---|
+| `por_tipo` | Todas las nuevas asignaciones: tipo fijo definido por supervisor; un reloj por ID; iniciar sin selección; cerrar cantidades de esa asignación |
+| `tramos` | Asignaciones anteriores: conservan selección de primer tipo, cambiar_tipo y cierre con desglose de tres tipos |
+| `historico` | Registros anteriores a tramos: conservan tipo único y cierre anterior |
+
+Pendientes anteriores sin planificación por tipo conservan el flujo anterior y pasan a tramos al iniciar. El supervisor puede anularlas con motivo y crear un nuevo plan por tipo si corresponde. No se convierten ni duplican automáticamente.
+
+El contrato anterior para los dos modos de compatibilidad está en [vacíos legacy 1.63](vacios_mobile_legacy_1_63.md). Este documento es la referencia vigente para nuevas asignaciones. **No usar el indicador global registro_por_tramos para elegir la UX: leer modo_registro de cada tarjeta.**
 
 ## Convenciones
 
-Base `/api/v1/mobile/vacios`. Bearer de empleado activo en todas las rutas, incluidas fotos. Solo recursos propios y de su empresa.
+Base `/api/v1/mobile/vacios`. Bearer de empleado activo en todas las rutas, incluidas fotos. Solo recursos propios y de su empresa. No hay endpoints mobile para planificar, repartir, cambiar tipos o anular.
 
-- Fechas `YYYY-MM-DD`; timestamps ISO 8601 con `-03:00`. Tiempo del servidor, no enviar horarios del teléfono.
-- Errores `{"error":"mensaje"}`: 400 validación, 401 sesión, 403 permisos, 404 recurso ajeno/inexistente, 409 estado/revisión/envío, 413 tamaño.
-- Mutaciones requieren `envio_id` UUID y `revision` del último detalle. Reintentar con mismo UUID, cuerpo, formato y archivos. UUID usado con otros datos: 409. Reintento idéntico: `repetido:true`, sin duplicados, con detalle **actual**.
-- Ante 409, recargar y confirmar nueva acción con UUID nuevo. No reintentar automáticamente una acción distinta.
-- Respuesta de acciones: `{"repetido":false,"asignacion":{...detalle completo...}}`. Ignorar campos desconocidos. Métricas null significan no calculables, no cero.
+- Litro retornable, 50 cajones por pallet. No asumir envases por cajón. Mixtos es un tipo asignado, no sumar sus envases otra vez a propios/competencia.
+- Fechas YYYY-MM-DD; timestamps ISO 8601 con -03:00. Tiempo del servidor. No enviar horarios del teléfono ni eventos de cronómetro offline.
+- Cada acción requiere envio_id UUID y revision del último detalle. Reintento idéntico conserva UUID, cuerpo, formato y archivos; no duplica nada, responde repetido=true con detalle actual. Mismo UUID y otros datos: 409.
+- Errores `{error:"mensaje"}`: 400 validación, 401 sesión, 403 permisos, 404 ajeno/inexistente, 409 estado/revisión/tipo/envío, 413 tamaño. Ante 409 recargar y confirmar acción nueva con UUID nuevo.
+- Respuesta de mutación `{repetido:false,asignacion:{...detalle completo...}}`. Campos desconocidos se ignoran. Métricas null no equivalen a cero.
 
-## Configuración y tarjetas
+## Configuración, listado y tarjetas
 
-`GET /config` devuelve habilitado, `version_contrato:"1.63.0"`, `registro_por_tramos:true`, cajones_por_pallet=50, tipos, objetivos, motivos_pausa, max_fotos=5, max_foto_bytes=5242880, fecha_servidor y zona_horaria=America/Argentina/Buenos_Aires.
+`GET /config` devuelve version_contrato=1.64.0, planificacion_por_tipo=true, registro_por_tramos=true (compatibilidad), habilitado, cajones_por_pallet=50, tipos, motivos_pausa, objetivos por tipo, objetivo_general anual, max_fotos=5, max_foto_bytes=5242880, fecha_servidor y zona_horaria=America/Argentina/Buenos_Aires. Habilitado indica alguna asignación actual o histórica. Motivos `{id,nombre,requiere_observacion:0|1}` se consultan desde servidor.
 
-`objetivos`: tres `{tipo,id,pallets_hora}`, con id/pallets_hora nullable. Son los vigentes, no los de asignaciones ya iniciadas. `motivos_pausa`: `{id,nombre,requiere_observacion:0|1}`; refrescar, no fijarlos en código. habilitado indica si tiene alguna asignación actual o histórica.
+`GET /asignaciones?page=1`: `{items,total,page,per_page:30,activa_id,fecha_servidor}`. Orden fecha descendente/ID descendente. Cada item incluye id, plan_id, empleado_id, fecha, sucursal_id, pallets_asignados, estado, revision, tipo, modo_registro y **tipo_fijado**. En por_tipo, tipo_fijado=true y tipo siempre es propios, mixtos o competencia, incluso pendiente.
 
-`GET /asignaciones?page=1`: `{items:[...],total,page,per_page:30,activa_id,fecha_servidor}`. Orden fecha descendente, ID descendente. Items incluyen campos de asignación, fecha, sucursal, procedencia y modo_registro; sin tramos/desglose/objetivos/pausas/reportes/métricas. activa_id contempla todo el historial aunque esté fuera de la página.
+`GET /api/v1/mobile/tareas/bandeja` conserva paginación, filtros y orden. Agrega tipo_envases, modo_registro, pallets_asignados y tipo_fijado a cada item. Para tareas generales: los tres primeros son null y tipo_fijado=false. Para vacíos por_tipo: datos de planificación y título incluyendo tipo. **En listado/detalle de vacíos el campo es tipo; en bandeja unificada es tipo_envases.** La clave de tarjeta es `(modulo,id)`.
 
-Cada tarjeta muestra ID, fecha, pallets asignados y estado. Al abrir consultar `GET /asignaciones/{id}`. Abrir **no inicia** el reloj: confirmar Iniciar y primer tipo. Si otra actividad de tareas o vacíos está en curso/pausada, mostrar acceso a ella y bloquear segundo inicio. Pausar no libera la actividad. No iniciar fechas futuras; sí pendientes anteriores.
+Mostrar cada asignación por separado, incluso mismo empleado, fecha y plan. Cada tarjeta muestra fecha, tipo, cantidad, estado y su ID. No agrupar por plan, empleado/fecha ni tipo; no reutilizar un reloj entre tarjetas. Abrir tarjeta solo consulta, **no inicia**.
 
-## Detalle por tramos
+Solo una actividad en curso o pausada por operario, entre tareas y vacíos. Pausar no libera la actividad. La siguiente asignación se inicia después de finalizar o anular la activa. No permite iniciar fecha futura; sí una pendiente anterior. No hay cierre al cambiar de día.
 
-Conserva id, plan_id, empresa_id, empleado_id, empleado_nombre, fecha, sucursal_id, pallets_asignados, estado, revision, inicio, fin, cajones_reales, observacion_cierre, procedencia, tipo, pausas, reportes, metricas, fecha_servidor y campos de anulación.
+## Detalle
 
-| Campo nuevo | Contenido |
-|---|---|
-| modo_registro | tramos o historico |
-| tramo_activo_id | ID abierto, incluso pausado; null si no hay |
-| objetivos | Tres `{tipo,id,pallets_hora}` copiados al iniciar; `[]` antes de inicio o histórico |
-| tramos | Por ID: `{id,tarea_id,tipo,inicio,fin,cajones_reales,observacion,metricas}` |
-| desglose | Siempre tres entradas: propios, competencia, mixtos |
-| pausas[].tramo_id | Tramo al que corresponde; null histórico |
-| reportes[].tramo_id | Tramo al que corresponde; null histórico |
+`GET /asignaciones/{id}` conserva los campos anteriores e incluye:
 
-Métricas de tramo: segundos_totales, segundos_pausa, segundos_efectivos. Cajones de tramo abierto son null, no cero. Una anulación puede cerrar un tramo con cantidad null porque no se confirmó.
+- tipo_fijado=true, modo_registro=por_tipo y tipo definido por supervisor.
+- tramos: se conserva por compatibilidad técnica, con **un solo tramo interno** al iniciar; Flutter no pide gestionar tramos en este modo. Antes de iniciar es [].
+- tramo_activo_id: ID interno abierto o null. No necesario para reportar en por_tipo.
+- desglose: tres entradas con tipo, cajones_reales, pallets_reales, tiempos, objetivo_pallets_hora, segundos_esperados, pallets_hora, rendimiento_pct, desvio_segundos y completo. Solo el tipo asignado puede tener producción/tiempos; otros son cero. Es salida del servidor, no formulario obligatorio de cierre.
+- objetivos: objetivos por tipo congelados al iniciar; objetivo_general y kpi_productividad conservan el contrato 1.63, descrito más abajo.
+- metricas: tiempos total/pausa/efectivo, pallets reales, cumplimiento de cantidad, pallets/h y comparación por tipo cuando existe objetivo. Pausas y reportes pertenecen exclusivamente a este ID.
 
-Cada entrada desglose contiene tipo, cajones_reales, pallets_reales, segundos_totales, segundos_pausa, segundos_efectivos, objetivo_pallets_hora, segundos_esperados, pallets_hora, rendimiento_pct, desvio_segundos, completo. Suma cantidades confirmadas; completo=false indica algún tramo sin cantidad. Tipos no usados: cantidad cero. En históricos solo se expone cantidad conocida del único tipo; otros tipos y tiempos por tipo son null, completo=false.
+Los resultados son provisionales antes del cierre. En una anulación puede quedar un tramo sin cantidad confirmada; no inventar producción cero. Cantidades confirmadas y evidencias se conservan.
 
-Métricas globales mantienen segundos_totales, segundos_pausa, segundos_efectivos, pallets_reales, cumplimiento_pct y pallets_hora; agregan segundos_esperados, rendimiento_pct y desvio_segundos. Antes de cerrar son provisionales. Sin objetivo para cualquier tipo usado, históricos o anulaciones: comparación global null. Sin tiempo efectivo positivo: velocidades/rendimiento null.
+## Acciones para por_tipo
 
-## Cronómetro y acciones
-
-Estados: `pendiente → en_curso ⇄ pausada → finalizada → aprobada`; cancelada terminal. Sin cierre automático por cambio de día. Cerrar app no pausa: al volver refrescar detalle. Animar con reloj monotónico desde métricas del servidor; pausada aumenta total/pausa, no efectivo. No iniciar relojes al renderizar tarjetas.
+Estados: pendiente → en_curso ⇄ pausada → finalizada → aprobada. Cancelada es terminal. Cerrar app no pausa: al regresar consultar activa_id/bandeja y detalle. Animar contadores desde tiempos del servidor y reloj monotónico; al pausar, solo crecen total y pausa.
 
 ### Iniciar
 
 `POST /asignaciones/{id}/iniciar`, JSON:
 
 ```json
-{"envio_id":"94869ccf-f126-41e8-9087-b533295bf967","revision":0,"tipo_envases":"propios"}
+{"envio_id":"94869ccf-f126-41e8-9087-b533295bf967","revision":0}
 ```
 
-Tipo obligatorio elegido por operario, sin preselección desde plan. Crea primer tramo y copia objetivos de los tres tipos. Cambios administrativos posteriores no afectan esta asignación.
-
-### Cambiar tipo o comenzar otro lote
-
-`POST /asignaciones/{id}/cambiar_tipo`, JSON:
-
-```json
-{"envio_id":"94869ccf-f126-41e8-9087-b533295bf968","revision":1,"pallets_completos":5,"cajones_adicionales":0,"observacion_tramo":"","tipo_envases":"competencia"}
-```
-
-Cantidades son **solo del tramo que termina**. Tipo es **del próximo tramo**. Cierra/abre en mismo instante y transacción, sin tiempo perdido ni superpuesto. Solo en_curso; si pausada, reanudar primero. Puede repetir tipo para distinguir lotes. No permite cambiar retroactivamente un tipo ya medido. Sin producción, observacion_tramo obligatoria.
+No pedir tipo. El servidor utiliza el planificado y crea su reloj. Si se envía tipo_envases por compatibilidad, debe coincidir; otro valor devuelve 409. `cambiar_tipo` devuelve 409 en por_tipo, incluso si se intenta repetir el mismo tipo. Para otro tipo hay otra asignación.
 
 ### Pausar / reanudar
 
-`POST /asignaciones/{id}/pausar`: UUID, revision, motivo_id, observacion (hasta 2000 caracteres, obligatoria según motivo). Vincula pausa al tramo activo y preserva nombre del motivo. `POST /asignaciones/{id}/reanudar`: UUID y revision. Sin pausas superpuestas.
+`POST /asignaciones/{id}/pausar`: envio_id, revision, motivo_id y observacion (hasta 2000 caracteres, obligatoria según motivo). Reanudar: `POST /asignaciones/{id}/reanudar` con envio_id/revision. Sin pausas superpuestas. Motivo queda preservado aunque se renombre después.
 
 ### Finalizar
 
-`POST /asignaciones/{id}/finalizar`, **JSON**:
+`POST /asignaciones/{id}/finalizar`, JSON:
 
 ```json
-{
-  "envio_id":"20aa3d41-4331-4d88-b18d-043176360aee",
-  "revision":3,
-  "pallets_completos":3,
-  "cajones_adicionales":0,
-  "observacion_tramo":"",
-  "desglose":{"propios":250,"competencia":200,"mixtos":150},
-  "observacion":""
-}
+{"envio_id":"20aa3d41-4331-4d88-b18d-043176360aee","revision":1,"pallets_completos":1,"cajones_adicionales":0,"observacion":""}
 ```
 
-Ejemplo después de 5 propios + 4 competencia, cerrando 3 mixtos: total 12 pallets. pallets_completos/cajones_adicionales son **del último tramo**, no del total. Pallets entero 0..1000000; adicionales 0..49. desglose es objeto obligatorio con exactamente las tres claves y cantidades enteras en **cajones**, incluidos ceros. Flutter muestra pallets/cajones para confirmarlos y convierte a cajones al enviar. Debe coincidir con tramos anteriores más último; no sirve para corregir tramos. Total máximo 2000000000 cajones.
+Cantidad real **de esta asignación**, en su tipo fijo. Pallets entero 0..1000000; adicionales entero 0..49. Explicación obligatoria si real difiere de asignados ×50, por exceso o defecto. Cero producción requiere explicación; observacion se reutiliza como explicación del tramo interno. Hasta 2000 caracteres. Faltantes no se descuentan automáticamente de la producción.
 
-Servidor cierra último tramo/pausa, valida resumen y calcula total; un error revierte todo. observacion_tramo obligatoria si último tramo produjo cero; observacion obligatoria si total real difiere de asignados × 50 por exceso/defecto. Ambas hasta 2000 caracteres. Queda finalizada para aprobación. No enviar tipo_envases para cambiar tipo al cerrar. Faltantes no se descuentan automáticamente.
+No pedir desglose de tres tipos ni selección de tipo. Si un cliente envía desglose, debe coincidir exactamente con esta asignación: cantidad solo en el tipo planificado, otros cero; discrepancia devuelve 400 y revierte todo. tipo_envases distinto del planificado devuelve 409. Puede finalizar pausada: servidor cierra pausa/reloj juntos. Queda finalizada para revisión administrativa.
 
-## Productividad administrativa
+## Dashboard administrativo
 
-El KPI **Pallets/h general y por operario** utiliza el objetivo anual del KPI vinculado en **Clasificación de vacíos → Objetivos**. El valor se edita en **KPIs → Objetivos**, por empresa, sector y año. La migración `20261216_04_vacios_kpi` vincula el KPI existente si hay una única definición llamada CLASIFICACION DE VACIOS; no copia ni modifica sus objetivos. Si hay ambigüedad, se selecciona el KPI desde el panel. Debe estar activo, ser de promedio y tener condición `gte` con valor positivo. La tasa rige igual para todos los meses, sin dividir por 12. Una modificación anual actualiza la comparación de ese año; los objetivos por tipo conservan sus snapshots.
+- General y por operario: pallets aprobados / horas efectivas aprobadas, semáforo con objetivo anual vinculado a KPIs.
+- General por tipo y por operario/tipo: cantidades, tiempos, pausas y pallets/h sumados en cada categoría. No promediar velocidades ni asignar todo el trabajo a un tipo incorrecto.
+- Asignados por tipo: nuevas asignaciones por_tipo, excluyendo anuladas. Cumplimiento de cantidad por tipo compara reales de nuevas asignaciones aprobadas contra sus pallets asignados aprobados.
+- Tramos anteriores aportan producción y tiempo medidos por tipo, pero su cantidad planificada no se reparte artificialmente. Históricos sin tiempos por tipo solo aportan al total general; se identifican como tales.
+- Objetivos por tipo congelados siguen disponibles para rendimiento/desvío de cada categoría. Sin objetivo configurado, la tasa real se muestra pero la comparación queda sin objetivo.
+- Saldos del plan: disponibles − asignados no anulados **por tipo**. Anular propios libera propios, no altera mixtos/competencia ni sus tarjetas.
 
-Semáforo: verde >=100% del objetivo, amarillo >=90% y <100%, rojo <90%; gris sin objetivo o sin tiempo efectivo. General = pallets aprobados totales / horas efectivas totales, sin promediar velocidades. Para períodos con varios años, el objetivo se pondera por horas efectivas aprobadas de cada año; si falta alguno utilizado no se evalúa.
+## Pruebas de aceptación Flutter
 
-Objetivos por empresa/tipo: listado con modal, versiones y desactivación. Sin valores supuestos. Se aplican al iniciar, también para asignaciones planificadas antes del cambio pero pendientes.
-
-- Pallets/h = pallets / horas efectivas, sin pausas.
-- Cantidad cumplida = reales aprobados / asignados de esas asignaciones aprobadas.
-- Esperado = suma por tipo de pallets / objetivo pallets/h.
-- Rendimiento = esperado / efectivo × 100; menos de 100% indica menor velocidad.
-- Desvío = efectivo − esperado; positivo indica tiempo extra, sin atribuir automáticamente una causa.
-
-Dashboard solo incluye aprobadas en productividad; anuladas fuera. Agrupa por operario con detalle de los tres tipos. Suma tiempos/cantidades, no promedia velocidades. Con objetivos distintos entre asignaciones muestra objetivo ponderado = pallets / horas esperadas. Históricos aportan al total general sin comparación por tipo inventada. Objetivo ausente: sin comparación. Filtros empresa/fechas de planificación hasta 366 días.
+1. Plan de 1 propio + 1 mixto + 1 competencia al mismo operario: tres tarjetas/IDs, tipos visibles desde pendiente.
+2. Iniciar sin tipo; intentar cambiarlo: 409. Otra tarjeta activa/pausada bloquea segundo inicio.
+3. Finalizar propia sin desglose; su pausa, cantidad y evidencia no aparecen en otras tarjetas.
+4. Finalizar parcial/cero sin explicación: 400; con explicación: válido. Tipo se conserva al cerrar.
+5. Reportar faltante con foto sin tramo_id: válido; servidor lo vincula a esa asignación. Reporte con tramo ajeno: 404.
+6. Anular una tarjeta conserva las otras pendientes. No libera ni cierra sus relojes/evidencias.
+7. Mantener interfaz anterior solo para modos tramos/historico; nunca deducir el modo de plan_id o de la fecha.
+8. Refrescar objetivo anual y semáforo del servidor; nunca fijar 4,5 en Dart.
 
 ## Objetivo anual y semáforo mobile (1.63.0)
 
@@ -165,19 +159,8 @@ Ejemplo de campos nuevos de una asignación finalizada con 9 pallets en 2 horas 
 
 Verificar en Flutter cambio de 4,5 a 5 desde KPIs, año sin objetivo, registro de otro año, ausencia de tiempo y anulación. La consulta a una asignación de otro empleado sigue devolviendo 404.
 
-## Verificación Flutter
 
-1. Mismo empleado/día: tarjetas, IDs y estados independientes. Anular una no cambia otra. Clave modulo/id en bandeja unificada.
-2. Abrir no inicia. Iniciar requiere tipo; recuperar tarjeta/tramo al reabrir app.
-3. 5 propios + 4 competencia + 3 mixtos = 12, con tiempos por tipo. Repetir tipo suma cantidades/tiempos.
-4. Cambiar tipo pausado: 409. Cerrar pausado: pausa/tramo cerrados juntos.
-5. Desglose incompleto/inconsistente: 400; tramo sigue abierto y revisión no cambia.
-6. Reporte de tramo ajeno: 404. Faltante sin foto: 400; observación sin foto permitida.
-7. UUID repetido no duplica; otra actividad pausada bloquea inicio; revisión vieja devuelve 409.
-8. Objetivos ausentes/históricos: sin comparación, no 0% ni objetivos inventados.
-9. Anulada: motivo visible, evidencias conservadas, ninguna acción nueva.
-
-## 4. Faltantes, observaciones y fotografías
+## Faltantes, observaciones y fotografías
 
 `POST /asignaciones/{id}/reportar`.
 
@@ -188,7 +171,7 @@ Para fotos, usar `multipart/form-data` con campos de texto y repetir `fotos` por
 | Campo | Regla |
 |---|---|
 | envio_id / revision | Obligatorios, mismas reglas de las demás acciones |
-| tramo_id | Obligatorio en modo tramos: ID de un tramo de esta asignación, abierto o cerrado |
+| tramo_id | En por_tipo se omite: el servidor lo vincula a la asignación. Si se envía debe pertenecer a ella. Obligatorio solo en modo tramos anterior |
 | tipo | `faltante` u `observacion` |
 | descripcion | Obligatoria, máximo 2.000 caracteres |
 | cantidad | Entero positivo, obligatorio para faltante |

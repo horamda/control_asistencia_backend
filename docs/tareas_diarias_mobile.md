@@ -1,4 +1,8 @@
-# Tareas diarias — contrato 1.61.0
+# Tareas diarias — contrato 1.64.0
+
+## Bandeja unificada y vacíos por tipo (1.64.0)
+
+`GET /api/v1/mobile/tareas/bandeja` agrega `tipo_envases`, `modo_registro`, `pallets_asignados` y `tipo_fijado`. Para tareas generales: null, null, null y false. Para vacíos nuevos: tipo planificado, `por_tipo`, cantidad entera y true. El título incluye el tipo. Conservar una tarjeta por `(modulo,id)`: 1 propio + 1 mixto + 1 competencia del mismo operario/plan/día son tres asignaciones independientes. Cada una tiene su reloj y evidencia; abrir no inicia. La ejecución de tareas generales no cambia. Ver [contrato vigente de vacíos](vacios_mobile.md).
 
 ## Horarios de ejecución (1.61.0)
 

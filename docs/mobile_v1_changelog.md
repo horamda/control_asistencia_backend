@@ -1,3 +1,11 @@
+## 1.64.0 — 2026-12-16
+
+- Planificador con disponibles por tipo y cantidades por operario/tipo: una asignación independiente por casilla positiva.
+- Nuevas asignaciones `por_tipo`, tipo fijo desde pendiente, sin cambiar_tipo, inicio sin tipo y cierre sin desglose. Reportes sin tramo_id se vinculan automáticamente.
+- Bandeja unificada incorpora tipo_envases, modo_registro, pallets_asignados y tipo_fijado. Listado/detalle de vacíos incorporan tipo_fijado y conservan tipo.
+- Dashboard general por tipo y por operario/tipo; saldos por tipo. Historial no convertido ni dividido.
+- Migración `20261216_05_vacios_plan_tipo`, repetible e incluida en bootstrap. Flutter debe distinguir modos de registro; [contrato](vacios_mobile.md).
+
 ## 1.63.0 — 2026-12-16
 
 - Objetivo general de vacíos vinculado al KPI sectorial existente, por empresa/sector/año; misma tasa en todos los meses. Se elimina el valor fijo del código.

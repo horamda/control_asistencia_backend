@@ -47,7 +47,7 @@ def breakdown(task, segments, pauses, now):
     snapshot = json.loads(task.get('objetivos_snapshot') or '[]')
     targets = {r['tipo']: r['pallets_hora'] for r in snapshot}
     result = []
-    measured = task.get('modo_registro') == 'tramos'
+    measured = task.get('modo_registro') in ('tramos', 'por_tipo')
     for kind in TIPOS:
         selected = [s for s in segments if s['tipo'] == kind]
         total = paused = effective = 0

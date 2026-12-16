@@ -42,7 +42,7 @@ def config():
         objectives = service.tramos.objectives(c, emp['empresa_id'])
         general = service.kpi_service.configuration(c, emp['empresa_id'], service.now_local().year, service.now_local().year)
     return jsonify(serialize(dict(habilitado=available, cajones_por_pallet=50, tipos=service.TIPOS,
-        version_contrato='1.63.0', registro_por_tramos=True, objetivos=objectives, objetivo_general=general,
+        version_contrato='1.64.0', planificacion_por_tipo=True, registro_por_tramos=True, objetivos=objectives, objetivo_general=general,
         motivos_pausa=reasons, max_fotos=5, max_foto_bytes=5 * 1024 * 1024,
         fecha_servidor=service.now_local(), zona_horaria='America/Argentina/Buenos_Aires')))
 
@@ -57,6 +57,7 @@ def assignments():
         total = repo.one(c, 'SELECT COUNT(*) total FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s', (emp['empresa_id'], emp['id']))['total']
         active = repo.one(c, "SELECT id FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s AND estado IN ('en_curso','pausada')", (emp['empresa_id'], emp['id']))
     for row in rows:
+        row['tipo_fijado'] = row['modo_registro'] == 'por_tipo'
         row.pop('empleado_activo', None)
         row.pop('objetivos_snapshot', None)
     return jsonify(serialize(dict(items=rows, total=total, page=page,

@@ -55,12 +55,15 @@ def index():
     rows, dashboard = service.dashboard(empresa_id, desde, hasta)
     with repo.transaction(read_only=True) as c:
         objetivo_general = service.kpi_service.configuration(c, empresa_id, desde.year, hasta.year)
-        plans = repo.all_rows(c, '''SELECT p.*, COALESCE(SUM(t.pallets_asignados),0) asignados
+        plans = repo.all_rows(c, '''SELECT p.*, COALESCE(SUM(t.pallets_asignados),0) asignados,
+            COALESCE(SUM(CASE WHEN t.modo_registro='por_tipo' AND t.tipo='propios' THEN t.pallets_asignados ELSE 0 END),0) asignados_propios,
+            COALESCE(SUM(CASE WHEN t.modo_registro='por_tipo' AND t.tipo='mixtos' THEN t.pallets_asignados ELSE 0 END),0) asignados_mixtos,
+            COALESCE(SUM(CASE WHEN t.modo_registro='por_tipo' AND t.tipo='competencia' THEN t.pallets_asignados ELSE 0 END),0) asignados_competencia
             FROM cv_planes p LEFT JOIN cv_tareas t ON t.plan_id=p.id AND t.estado<>'cancelada' WHERE p.empresa_id=%s
             AND p.fecha BETWEEN %s AND %s GROUP BY p.id ORDER BY p.fecha DESC, p.id DESC''', (empresa_id, desde, hasta))
     kpi_general = service.kpi_service.apply_targets(rows, dashboard, objetivo_general)
     return render_template('vacios/index.html', empresa_id=empresa_id, empresas=empresas, rows=rows,
-        dashboard=dashboard, plans=plans, desde=desde, hasta=hasta, kpi_general=kpi_general, objetivo_general=objetivo_general)
+        dashboard=dashboard, dashboard_tipos=service.type_dashboard(dashboard), plans=plans, desde=desde, hasta=hasta, kpi_general=kpi_general, objetivo_general=objetivo_general)
 
 
 @vacios_web_bp.route('/planificar', methods=['GET', 'POST'])
@@ -69,8 +72,13 @@ def index():
 def plan():
     empresa_id, empresas = scope()
     if request.method == 'POST':
-        assignments = [(key.removeprefix('cantidad_'), value) for key, value in request.form.items()
-                       if key.startswith('cantidad_') and value not in ('', '0')]
+        assignments = []
+        for key, value in request.form.items():
+            if key.startswith('cantidad_') and value not in ('', '0'):
+                parts = key.removeprefix('cantidad_').rsplit('_', 1)
+                if len(parts) != 2:
+                    raise service.VaciosError('Recargue el planificador: ahora se asignan pallets por tipo.')
+                assignments.append((parts[0], value, parts[1]))
         plan_id = service.create_plan(empresa_id, session['user_id'], request.form, assignments)
         flash(f'Plan #{plan_id}: {len(assignments)} asignaciones creadas con registros individuales.', 'success')
         return redirect(url_for('vacios_web.index', empresa_id=empresa_id,

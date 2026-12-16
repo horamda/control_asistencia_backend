@@ -70,6 +70,9 @@ def database(monkeypatch):
         from scripts.migrate_20261216_04_vacios_kpi import migrate_cursor as migrate_kpi
         migrate_kpi(c)
         migrate_kpi(c)
+        from scripts.migrate_20261216_05_vacios_plan_tipo import migrate_cursor as migrate_plan_type
+        migrate_plan_type(c)
+        migrate_plan_type(c)
         db.commit()
         monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8))
         yield connect
@@ -85,8 +88,12 @@ def database(monkeypatch):
 def plan(assignments=None, **overrides):
     data = dict(fecha='2026-12-15', sucursal_id=1, pallets_disponibles=20, procedencia='Viaje 10')
     data.update(overrides)
-    pid = service.create_plan(1, 99, data, assignments or [(10, 10), (11, 10)])
+    # Simulate records created by the previous untyped planner for compatibility tests.
+    data.update(pallets_propios=data['pallets_disponibles'], pallets_mixtos=0, pallets_competencia=0)
+    pid = service.create_plan(1, 99, data, [(eid, qty, 'propios') for eid, qty in (assignments or [(10, 10), (11, 10)])])
     with repo.transaction() as c:
+        c.execute("UPDATE cv_tareas SET modo_registro='tramos',tipo=NULL WHERE plan_id=%s", (pid,))
+        c.execute('UPDATE cv_planes SET pallets_propios=NULL,pallets_competencia=NULL,pallets_mixtos=NULL WHERE id=%s', (pid,))
         return repo.all_rows(c, 'SELECT * FROM cv_tareas WHERE plan_id=%s ORDER BY id', (pid,))
 
 
@@ -345,6 +352,8 @@ def test_type_migration_preserves_started_history_and_is_repeatable(database):
     db = database()
     c = db.cursor()
     try:
+        c.execute('ALTER TABLE cv_tareas ADD INDEX idx_test_plan (plan_id)')
+        c.execute('ALTER TABLE cv_tareas DROP INDEX uq_cv_asignacion_tipo')
         c.execute('ALTER TABLE cv_tareas DROP COLUMN tipo')
         c.execute("UPDATE cv_planes SET tipo='competencia'")
         c.execute("ALTER TABLE cv_planes MODIFY COLUMN tipo ENUM('propios','competencia','mixtos') NOT NULL")
@@ -391,7 +400,7 @@ def test_planning_tomorrow_redirects_to_work_date(monkeypatch):
     client = app.test_client()
     with client.session_transaction() as session:
         session['user_id'] = 99
-    response = client.post('/clasificacion-vacios/planificar', data={'fecha': '2026-12-16', 'cantidad_10': '5'})
+    response = client.post('/clasificacion-vacios/planificar', data={'fecha': '2026-12-16', 'cantidad_10_propios': '5'})
     assert response.status_code == 302
     assert 'desde=2026-12-16' in response.location and 'hasta=2026-12-16' in response.location
-    assert calls[0][3] == [('10', '5')]
+    assert calls[0][3] == [('10', '5', 'propios')]

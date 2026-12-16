@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.63.0
+Version de contrato: 1.64.0
+
+- **Planificación de vacíos por tipo (1.64.0):** supervisor define cantidad/tipo/operario. Cada combinación genera otra asignación con `modo_registro:por_tipo` y `tipo_fijado:true`. Iniciar sin selección; finalizar sin desglose. La bandeja agrega tipo y cantidad para mostrar tarjetas independientes. Flujo anterior solo para registros anteriores. Ver [contrato vigente](vacios_mobile.md).
 
 - **Objetivos de vacíos desde KPIs (1.63.0):** `/vacios/config` agrega `objetivo_general`; el detalle y respuestas de acciones agregan `objetivo_general` y `kpi_productividad`. Flutter utiliza el objetivo anual y semáforo del servidor, sin fijar 4,5. Ver [contrato de vacíos](vacios_mobile.md#objetivo-anual-y-semáforo-mobile-1630).
 

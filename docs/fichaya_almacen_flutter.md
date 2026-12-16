@@ -1,6 +1,6 @@
 # FichaYA — entrega del módulo Almacén a Flutter
 
-Contrato **1.63.0**, 16/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
+Contrato **1.64.0**, 16/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
 
 ## Responsabilidades
 
@@ -8,7 +8,7 @@ Contrato **1.63.0**, 16/12/2026. Backend y panel implementados; **Flutter pendie
 | --- | --- |
 | Catálogo de tareas: nombre, instrucciones, periodicidad, día del mes o fecha de referencia, prioridad, unidad y foto requerida | Consulta sus asignaciones e instrucciones |
 | Planificador semanal por empleado, tarea, días y horarios; cada combinación día/hora crea su propio registro | Ve varias ejecuciones de una tarea el mismo día, cada una con su ID |
-| Planificación de vacíos: fecha, pallets totales y cantidad asignada a cada operario | Informa tipo de envases, cantidades efectivamente clasificadas y reportes de origen/faltantes |
+| Planificación de vacíos: fecha, disponibles por tipo y cantidades por operario/tipo; una asignación por casilla | Ejecuta cada tarjeta con su tipo fijo y registra cantidad real y reportes de origen/faltantes |
 | CRUD de motivos de pausa compartidos | Selecciona motivo y escribe observación cuando se requiere |
 | Seguimiento, productividad, aprobación, devolución de tareas y anulación con motivo | Inicia, pausa, reanuda, adjunta evidencia y finaliza |
 
@@ -20,7 +20,7 @@ Periodicidades: diaria, semanal, quincenal, mensual, bimestral, trimestral, seme
 
 1. **Almacén / Mis tareas:** consumir la bandeja unificada. Mostrar módulo, ID, título, fecha y estado; destacar la actividad en curso aunque quede fuera de la página o del rango consultado.
 2. **Detalle de tarea:** instrucciones, empleado, fecha, prioridad, lugar, cantidad/unidad si corresponde, requisito de foto, tiempos, pausas, observaciones, evidencia y motivo de devolución/anulación.
-3. **Detalle de vacíos:** pallets asignados, tramos de los tres tipos informados por el operario, tiempos, pausas, cantidades reales y reportes. Son envases de litro retornable y **50 cajones por pallet**. No asumir cuántos envases contiene un cajón.
+3. **Detalle de vacíos:** pallets y tipo asignados por supervisor, tiempos, pausas, cantidades reales y reportes de cada tarjeta. Son envases de litro retornable y **50 cajones por pallet**. No asumir cuántos envases contiene un cajón.
 4. **Pausa:** elegir motivo de la API y pedir observación según `requiere_observacion`. Confirmar antes de ejecutar la pausa.
 5. **Evidencia / reporte:** formulario y cámara/galería con las validaciones de cada módulo.
 6. **Cierre:** cantidades reales/resultado y observación; reemplazar el estado local con la respuesta del servidor.
@@ -63,7 +63,7 @@ Todas las rutas requieren Bearer del empleado activo; los recursos de otro emple
 | GET `/api/v1/mobile/tareas/asignaciones/{id}` | Detalle completo de tarea |
 | GET `/api/v1/mobile/vacios/asignaciones/{id}` | Detalle completo de clasificación |
 | POST `/api/v1/mobile/tareas/asignaciones/{id}/{accion}` | `ver`, `iniciar`, `pausar`, `reanudar`, `evidencia`, `finalizar`, `no_realizar` |
-| POST `/api/v1/mobile/vacios/asignaciones/{id}/{accion}` | `iniciar`, `cambiar_tipo`, `pausar`, `reanudar`, `reportar`, `finalizar` |
+| POST `/api/v1/mobile/vacios/asignaciones/{id}/{accion}` | `iniciar`, `pausar`, `reanudar`, `reportar`, `finalizar`; `cambiar_tipo` solo en modo tramos anterior |
 | GET `/api/v1/mobile/tareas/fotos/{id}` | Imagen JPEG privada |
 | GET `/api/v1/mobile/vacios/fotos/{id}` | Imagen JPEG privada |
 
@@ -149,15 +149,13 @@ Ejemplo de cierre sin archivos, si ya adjuntó la evidencia requerida:
 
 ## Campos particulares de vacíos
 
-El supervisor solo asigna pallets totales. Desde 1.62.0 cada clasificación nueva tiene tramos por tipo, medidos con reloj del servidor. El operario elige el primer tipo en `iniciar`, cierra su cantidad y elige el siguiente en `cambiar_tipo`. Las pausas y reportes se vinculan al tramo. `asignacion.tipo` permanece null: leer `tramos[].tipo`.
+Desde 1.64.0 el supervisor planifica cantidades por tipo (propios, mixtos, competencia) y operario. Cada casilla positiva genera una asignación independiente con `modo_registro:por_tipo`, `tipo_fijado:true` y `tipo` definido incluso pendiente. Ejemplo 1+1+1 = tres tarjetas y tres relojes, no tres tramos de una tarjeta.
 
-Al finalizar se informa la cantidad del último tramo y un `desglose` obligatorio con los tres totales en cajones, incluidos ceros. No se reemplaza retroactivamente el tipo al cerrar. Históricas iniciadas antes de migrar mantienen el cierre anterior; identificar `modo_registro`. Ver formatos, validaciones, compatibilidad y métricas en el [contrato de vacíos 1.62.0](vacios_mobile.md).
+En `por_tipo`, Flutter inicia con UUID/revision sin pedir tipo, no muestra cambiar_tipo, y finaliza con pallets_completos/cajones_adicionales de esa asignación y observacion si difiere de lo asignado. No requiere desglose ni tramo_id para reportes; la evidencia se vincula automáticamente. No se pueden cambiar tipos desde mobile.
 
-**Una tarjeta por asignación**, con estado, pallets, fecha e ID. Todas se gestionan por separado; dentro de una tarjeta se muestran los tramos de los tres tipos. No agrupar por empleado/fecha, y usar `(modulo,id)` en bandeja unificada. Abrir tarjeta no inicia cronómetro. Solo una actividad en curso o pausada por operario, entre tareas y vacíos. Anular una tarjeta no modifica otras asignaciones.
+La bandeja unificada agrega `tipo_envases`, `modo_registro`, `pallets_asignados` y `tipo_fijado`; en listado/detalle de vacíos el campo se llama `tipo`. Identificar por `(modulo,id)`, sin agrupar por empleado, día, plan o tipo. Abrir no inicia. Se mantiene una actividad en curso o pausada por operario. Anular una tarjeta no modifica las otras.
 
-Actualizar Flutter antes de habilitar este flujo: cierre/reporte cambiaron; no es una ampliación exclusivamente aditiva.
-
-`reportar` recibe `tipo` (`faltante`/`observacion`), `descripcion` obligatoria (máximo 2000), `camion` (120), `cliente` (200), `referencia` (120, viaje/remito/pallet). Un faltante exige `cantidad` positiva, `unidad` (`envases`/`cajones`) y al menos una foto. Una observación admite fotos opcionales. Camión y cliente son textos del operario, no del supervisor; pueden quedar sin identificar. Se permiten varios reportes de orígenes distintos en la misma asignación. No hay catálogo mobile de camiones/clientes en este alcance.
+Conservar el flujo anterior solo para asignaciones existentes `tramos`/`historico`. Ver [contrato vigente 1.64](vacios_mobile.md) y [compatibilidad](vacios_mobile_legacy_1_63.md). El backend y la DB están preparados; implementar Flutter por separado.
 
 ## Fotografías
 

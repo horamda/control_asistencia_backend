@@ -85,10 +85,11 @@ def inbox():
     if start > end or (end - start).days > 366:
         raise service.Error('Rango de fechas inválido (máximo 366 días de diferencia).')
     args = (emp['empresa_id'], emp['id'], start, end)
-    sql = '''SELECT id,'tareas' modulo,tarea_nombre titulo,fecha,estado,revision,hora_programada FROM td_asignaciones
+    sql = '''SELECT id,'tareas' modulo,tarea_nombre titulo,fecha,estado,revision,hora_programada,
+        NULL tipo_envases,NULL modo_registro,NULL pallets_asignados FROM td_asignaciones
         WHERE empresa_id=%s AND empleado_id=%s AND fecha BETWEEN %s AND %s
-        UNION ALL SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',t.pallets_asignados,' pallets') titulo,
-        p.fecha,t.estado,t.revision,NULL hora_programada FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id
+        UNION ALL SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',t.pallets_asignados,' pallets', CASE WHEN t.modo_registro='por_tipo' THEN CONCAT(' - ',t.tipo) ELSE '' END) titulo,
+        p.fecha,t.estado,t.revision,NULL hora_programada,t.tipo tipo_envases,t.modo_registro,t.pallets_asignados FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id
         WHERE t.empresa_id=%s AND t.empleado_id=%s AND p.fecha BETWEEN %s AND %s'''
     with repo.transaction(read_only=True) as c:
         total = repo.one(c, 'SELECT COUNT(*) n FROM (' + sql + ') bandeja', (*args, *args))['n']
@@ -97,6 +98,9 @@ def inbox():
             AND estado IN ('en_curso','pausada') UNION ALL SELECT id,'vacios' modulo FROM cv_tareas WHERE empresa_id=%s
             AND empleado_id=%s AND estado IN ('en_curso','pausada')""", (emp['empresa_id'], emp['id'], emp['empresa_id'], emp['id']))
     for row in rows:
+        row['tipo_fijado'] = row.get('modo_registro') == 'por_tipo'
+        if row.get('pallets_asignados') is not None:
+            row['pallets_asignados'] = int(row['pallets_asignados'])
         row.update(service.schedule_metadata(row))
         row['url'] = f"/api/v1/mobile/{row['modulo']}/asignaciones/{row['id']}"
     return jsonify(serialize(dict(items=rows, total=total, page=page, per_page=30, activa=active[0] if active else None,
