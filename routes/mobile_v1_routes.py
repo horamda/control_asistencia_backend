@@ -187,6 +187,27 @@ def _api_error_body(message: str, exc: Exception | None = None) -> dict:
     return body
 
 
+@mobile_v1_bp.route("/me/dispositivo", methods=["POST"])
+@mobile_auth_required
+def informar_dispositivo():
+    from repositories.mobile_sesiones_repository import guardar_estado_dispositivo
+
+    sid = g.mobile_payload.get("sesion_id")
+    if type(sid) is not int or sid <= 0 or not _mobile_user():
+        return jsonify(error="Sesion movil no disponible"), 403
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Estado invalido"), 400
+    nivel, carga, wifi = (data.get(k) for k in ("bateria_pct", "estado_carga", "wifi"))
+    if ((nivel is not None and (type(nivel) is not int or not 0 <= nivel <= 100))
+            or carga not in (None, "charging", "full", "discharging", "connectedNotCharging")
+            or (wifi is not None and type(wifi) is not bool)):
+        return jsonify(error="Estado invalido"), 400
+    if nivel is not None or carga is not None or wifi is not None:
+        guardar_estado_dispositivo(sid, g.mobile_empleado_id, nivel, carga, wifi)
+    return "", 204
+
+
 def _mobile_user():
     empleado_id = int(g.mobile_empleado_id)
     empleado = get_empleado_by_id(empleado_id)
@@ -3252,6 +3273,26 @@ def me_dashboard():
         current_app.logger.exception("me_dashboard_stats_error", extra={"extra": {"empleado_id": emp_id}})
         return jsonify({"error": "No se pudo calcular el dashboard."}), 500
 
+    # Efectividad de fichaje: jornadas cerradas por el empleado vs. egresos automaticos
+    try:
+        fichaje = efectividad_empleado(emp_id, fecha_desde, fecha_hasta)
+    except Exception:
+        current_app.logger.exception("me_dashboard_fichaje_error", extra={"extra": {"empleado_id": emp_id}})
+        fichaje = {"jornadas": 0, "olvidos": 0, "efectividad_pct": None}
+
+    result = {
+        "periodo": {
+            "desde": fecha_desde,
+            "hasta": fecha_hasta,
+            "preset": periodo,
+            "dias_habiles": (stats or {}).get("kpis", {}).get("dias_laborables", 0),
+        },
+        "asistencia": stats or {},
+        "fichaje": fichaje,
+    }
+    if request.args.get("vista") == "inicio":
+        return jsonify(result)
+
     try:
         legajo = _legajo_stats_for_mobile(emp_id, desde_dt, hasta_dt)
     except Exception:
@@ -3273,13 +3314,6 @@ def me_dashboard():
     except Exception:
         francos_proximos = []
 
-    # Efectividad de fichaje: jornadas cerradas por el empleado vs. egresos automaticos
-    try:
-        fichaje = efectividad_empleado(emp_id, fecha_desde, fecha_hasta)
-    except Exception:
-        current_app.logger.exception("me_dashboard_fichaje_error", extra={"extra": {"empleado_id": emp_id}})
-        fichaje = {"jornadas": 0, "olvidos": 0, "efectividad_pct": None}
-
     # Horario actual
     try:
         horario = get_horario_actual_by_empleado(emp_id)
@@ -3292,18 +3326,11 @@ def me_dashboard():
         horario_actual = None
 
     return jsonify({
-        "periodo": {
-            "desde": fecha_desde,
-            "hasta": fecha_hasta,
-            "preset": periodo,
-            "dias_habiles": (stats or {}).get("kpis", {}).get("dias_laborables", 0),
-        },
-        "asistencia": stats or {},
+        **result,
         "legajo": legajo,
         "vacaciones_activas": vacaciones_activas,
         "francos_proximos": francos_proximos,
         "horario_actual": horario_actual,
-        "fichaje": fichaje,
     })
 
 

@@ -161,6 +161,7 @@
         <th>Sector</th>
         <th>Plataforma</th>
         <th>Dispositivo</th>
+        <th>Estado del celular</th>
         <th>Versión</th>
         <th>IP</th>
         <th>Login</th>
@@ -192,6 +193,14 @@
           {% endif %}
         </td>
         <td data-label="Dispositivo"><span style="font-size:.8125rem">{{ s.device_model or '—' }}</span></td>
+        <td data-label="Estado del celular">
+          {% if s.fecha_estado %}
+            {{ (s.bateria_pct|string ~ '%') if s.bateria_pct is not none else 'Batería sin datos' }}
+            {{ {'charging':'Cargando','full':'Completa','discharging':'En uso','connectedNotCharging':'Sin cargar'}.get(s.estado_carga, '') }}
+            <br>Wi-Fi {{ 'sin datos' if s.wifi is none else ('conectado' if s.wifi else 'desconectado') }}
+            <br><small>{{ s.fecha_estado }}</small>
+          {% else %}Sin informe{% endif %}
+        </td>
         <td data-label="Versión"><span style="font-size:.8125rem;font-weight:600">{{ s.app_version or '—' }}</span></td>
         <td data-label="IP"><span style="font-size:.75rem;color:var(--muted);font-family:monospace">{{ s.ip or '—' }}</span></td>
         <td data-label="Login" style="white-space:nowrap;font-size:.8125rem">{{ s.fecha_login }}</td>

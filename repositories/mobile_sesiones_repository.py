@@ -27,6 +27,22 @@ def create_sesion(data: dict) -> int:
         db.close()
 
 
+def guardar_estado_dispositivo(sid, empleado_id, nivel, carga, wifi):
+    db = get_db()
+    cur = db.cursor()
+    try:
+        cur.execute(
+            """UPDATE mobile_sesiones SET bateria_pct=%s, estado_carga=%s,
+               wifi=%s, fecha_estado=NOW(), fecha_ultimo_request=NOW()
+               WHERE id=%s AND empleado_id=%s""",
+            (nivel, carga, wifi, sid, empleado_id),
+        )
+        db.commit()
+    finally:
+        cur.close()
+        db.close()
+
+
 def update_ultimo_request(sesion_id: int) -> None:
     db = get_db()
     cur = db.cursor()
@@ -170,6 +186,7 @@ def get_sesiones_page(
                 s.platform,
                 s.device_model,
                 s.app_version,
+                s.bateria_pct, s.estado_carga, s.wifi, s.fecha_estado,
                 s.fecha_login,
                 s.fecha_ultimo_request
             FROM mobile_sesiones s
@@ -184,7 +201,7 @@ def get_sesiones_page(
         )
         rows = list(cur.fetchall() or [])
         for r in rows:
-            for col in ("fecha_login", "fecha_ultimo_request"):
+            for col in ("fecha_login", "fecha_ultimo_request", "fecha_estado"):
                 if hasattr(r.get(col), "isoformat"):
                     r[col] = r[col].isoformat(sep=" ", timespec="minutes")
         return rows, total

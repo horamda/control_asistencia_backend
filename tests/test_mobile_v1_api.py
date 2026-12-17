@@ -3985,6 +3985,40 @@ def test_mobile_marcas_includes_correction_and_legacy_flags(monkeypatch):
 
 
 
+def test_estado_dispositivo_sesion_y_validacion(monkeypatch):
+    from repositories import mobile_sesiones_repository as repo
+    _setup_horario_auth(monkeypatch)
+    monkeypatch.setattr(jwt_guard, "verificar_token", lambda t: {"empleado_id": 10, "sesion_id": 42})
+    writes = []
+    monkeypatch.setattr(repo, "guardar_estado_dispositivo", lambda *args: writes.append(args))
+    client = _build_client(monkeypatch)
+    url = "/api/v1/mobile/me/dispositivo"
+    data = {"sesion_id": 99, "bateria_pct": 0, "wifi": False, "estado_carga": "charging"}
+    assert client.post(url, json=data).status_code == 401
+    assert client.post(url, headers=_auth_headers(), json=data).status_code == 204
+    for invalid in ({"wifi": "false"}, {"bateria_pct": 101}, {"estado_carga": "otro"}):
+        assert client.post(url, headers=_auth_headers(), json=invalid).status_code == 400
+    assert writes == [(42, 10, 0, "charging", False)]
+
+
+def test_dashboard_inicio_omite_consultas_secundarias(monkeypatch):
+    _setup_horario_auth(monkeypatch)
+    monkeypatch.setattr(mobile_routes, "get_mobile_stats_by_empleado", lambda **kw: {"kpis": {"puntualidad_pct": 90}})
+    monkeypatch.setattr(mobile_routes, "efectividad_empleado", lambda *a: {"efectividad_pct": 85})
+    llamadas = []
+    for nombre, valor in [("_legajo_stats_for_mobile", {}), ("get_vacaciones_page_by_empleado", ([], 0)),
+                          ("get_francos_page_by_empleado", ([], 0)), ("get_horario_actual_by_empleado", None)]:
+        monkeypatch.setattr(mobile_routes, nombre, lambda *a, n=nombre, v=valor, **kw: llamadas.append(n) or v)
+    client = _build_client(monkeypatch)
+    url = "/api/v1/mobile/me/dashboard"
+    completo = client.get(url, headers=_auth_headers()).get_json()
+    assert len(llamadas) == 4
+    llamadas.clear()
+    inicio = client.get(url + "?vista=inicio", headers=_auth_headers()).get_json()
+    assert llamadas == []
+    assert inicio == {key: completo[key] for key in ("periodo", "asistencia", "fichaje")}
+
+
 def test_mobile_dashboard_incluye_efectividad_de_fichaje(monkeypatch):
     _setup_horario_auth(monkeypatch)
     monkeypatch.setattr(mobile_routes, "get_mobile_stats_by_empleado", lambda **kw: {"kpis": {}})
