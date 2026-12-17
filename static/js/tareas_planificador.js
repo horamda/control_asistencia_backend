@@ -90,6 +90,7 @@
       const allowed = (row.id ? row.dias_habilitados : catalog?.dias_habilitados) || [];
       frequency.textContent = (row.id ? row.periodicidad_descripcion : catalog?.periodicidad_descripcion) || '';
       if (catalog && !['diaria', 'semanal'].includes(kind) && !allowed.length) frequency.textContent += ' · No corresponde esta semana';
+      if (kind) window.FichaYaAyuda(frequency, kind);
       const rowUnit = Object.hasOwn(row, 'unidad') ? row.unidad : catalog?.unidad;
       unit.textContent = rowUnit || '';
       amount.hidden = !rowUnit;

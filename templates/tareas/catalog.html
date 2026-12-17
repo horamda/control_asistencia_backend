@@ -20,7 +20,7 @@
       <tbody>{% for r in rows %}
         <tr data-catalog-row data-name="{{ r.nombre }}" data-active="{{ r.activo }}">
           <td><strong>{{ r.nombre }}</strong></td>
-          <td>{{ r.periodicidad_descripcion }}<br><small>{{ r.horarios|join(' · ') if r.horarios else 'Sin horario' }}</small></td>
+          <td>{{ r.periodicidad_descripcion }} <span data-frequency-help="{{ r.frecuencia }}"></span><br><small>{{ r.horarios|join(' · ') if r.horarios else 'Sin horario' }}</small></td>
           <td>{{ 'Sí' if r.foto_requerida else 'No' }}</td>
           <td><span class="concept-badge {{ 'is-active' if r.activo else 'is-inactive' }}">{{ 'Activa' if r.activo else 'Inactiva' }}</span></td>
           <td class="concept-actions"><button type="button" class="concept-secondary" data-catalog-edit="{{ r.id }}" data-action="{{ url_for('tareas_web.edit_catalog', task_id=r.id) }}" aria-label="{{ 'Editar' if can_web('tareas_diarias','editar') else 'Ver' }} {{ r.nombre }}">{{ 'Editar' if can_web('tareas_diarias','editar') else 'Ver' }}</button></td>
@@ -43,7 +43,9 @@
       <fieldset id="catalog-fields" class="almacen-fields">
         <label class="almacen-wide">Nombre<input name="nombre" data-catalog-field maxlength="120" required autofocus></label>
         <label class="almacen-wide">Instrucciones<textarea name="instrucciones" data-catalog-field maxlength="4000" rows="3"></textarea></label>
-        <label>Periodicidad<select name="frecuencia" data-catalog-field>{% for value in frecuencias %}<option value="{{ value }}">{{ value|capitalize }}</option>{% endfor %}</select></label>
+        <div><label for="catalog-frequency">Periodicidad</label> <span id="catalog-frequency-help"></span>
+          <select id="catalog-frequency" name="frecuencia" data-catalog-field>{% for value in frecuencias %}<option value="{{ value }}">{{ value|capitalize }}</option>{% endfor %}</select>
+        </div>
         <label id="catalog-month-day" hidden>Día del mes<input type="number" min="1" max="31" name="dia_mes" data-catalog-field value="1"><small>Si el mes es más corto, se usa su último día.</small></label>
         <label id="catalog-reference-date" hidden>Fecha de referencia<input type="date" name="fecha_referencia" data-catalog-field><small id="catalog-reference-help">Primera fecha del ciclo. Si el mes es más corto, se usa su último día.</small></label>
         <div class="almacen-wide"><strong>Horarios de ejecución (opcional)</strong><input type="hidden" name="horarios" value="[]"><div id="catalog-hours" class="td-hours-editor"></div><small>Ejemplo: 10:00, 15:00 y 18:00 generan tres ejecuciones por día asignado.</small></div>
@@ -57,6 +59,7 @@
   </form>
 </dialog>
 <script type="application/json" id="catalog-data">{{ rows|tojson }}</script>
+<script src="{{ url_for('static', filename='js/tareas_ayuda.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/tareas_horarios.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/almacen_catalogo.js') }}" defer></script>
 {% endblock %}

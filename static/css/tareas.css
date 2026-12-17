@@ -1,2 +1,16 @@
 .td-week-scroll{margin-top:var(--space-3)}.td-week{min-width:1050px}.td-week th,.td-week td{vertical-align:top}.td-week th:nth-child(n+4):nth-child(-n+10),.td-week td:nth-child(n+4):nth-child(-n+10){text-align:center;min-width:55px}.td-week select{min-width:170px;max-width:230px}.td-week input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary)}.td-week input[type=number]{width:90px}.td-week small{display:block;color:var(--muted);margin-top:var(--space-1)}.td-week .td-locked{background:var(--surface-soft)}.td-repeat{display:flex!important;flex-direction:row!important;gap:var(--space-2);align-items:center}.td-repeat input{width:auto}#td-error{color:var(--danger)}.td-week .td-row-fields{display:grid;gap:var(--space-1)}
 .td-hours-editor{display:grid;gap:var(--space-2);margin-top:var(--space-2);min-width:180px}.td-time-controls{display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap}.td-hours-editor .td-time-controls input[type=time]{width:110px!important;min-width:0}.td-time-list{display:flex;gap:var(--space-1);flex-wrap:wrap}.td-time-chip{display:inline-flex;gap:var(--space-1);align-items:center;background:var(--surface-soft);border:1px solid var(--border);border-radius:var(--radius-sm);padding:2px 6px}.td-time-chip button{padding:0 6px!important;min-height:26px!important;line-height:1.2}.td-week td>a{display:block;font-size:.75rem;margin-top:var(--space-1)}
+
+.td-help > [role=button] {
+  display:inline-grid; place-items:center; vertical-align:middle;
+  width:24px; min-width:24px; height:24px; min-height:24px;
+  margin:0 0 0 4px; padding:0; border-radius:50%;
+  border:1px solid currentColor; color:var(--primary); background:var(--surface);
+  font:bold 14px/1 sans-serif; cursor:help;
+}
+.td-help [role=tooltip]:not([hidden]) {
+  display:block; width:min(30ch, 100%); box-sizing:border-box;
+  margin:6px 0; padding:10px; border:1px solid var(--border);
+  border-radius:8px; background:var(--surface-soft); color:var(--text);
+  font-size:13px; line-height:1.45; font-weight:400; white-space:normal;
+}

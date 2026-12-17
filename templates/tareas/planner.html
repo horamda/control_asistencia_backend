@@ -13,6 +13,7 @@
 </form>
 {% if history %}<details class="cv-card"><summary>Historial del plan (últimos 50 cambios)</summary>{% for entry in history %}<p>{{ entry.creado_at }} · {{ entry.actor_tipo }} #{{ entry.actor_id or 'automático' }} · {{ entry.accion }}</p><pre>{{ entry.datos }}</pre>{% endfor %}</details>{% endif %}
 <script type="application/json" id="td-data">{{ data|tojson }}</script>
+<script src="{{ url_for('static', filename='js/tareas_ayuda.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/tareas_horarios.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/tareas_planificador.js') }}" defer></script>
 {% endblock %}

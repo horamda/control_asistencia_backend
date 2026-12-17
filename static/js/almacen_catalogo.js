@@ -26,6 +26,7 @@
     form.elements.dia_mes.required = monthly;
     const reference = document.getElementById('catalog-reference-date');
     const kind = form.elements.frecuencia.value;
+    window.FichaYaAyuda?.(document.getElementById('catalog-frequency-help'), kind);
     const needsReference = ['quincenal', 'bimestral', 'trimestral', 'semestral', 'anual'].includes(kind);
     reference.hidden = !needsReference;
     form.elements.fecha_referencia.disabled = !needsReference;
