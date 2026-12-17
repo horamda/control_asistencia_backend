@@ -80,20 +80,57 @@ def inbox():
     """Una bandeja, conservando identidad compuesta: modulo + id."""
     emp = employee()
     page = service.integer(request.args.get('page', 1), 'Página', 1)
-    start = service.date_field(request.args.get('desde', str(service.now_local().date() - timedelta(days=30))))
-    end = service.date_field(request.args.get('hasta', str(service.now_local().date() + timedelta(days=14))))
-    if start > end or (end - start).days > 366:
-        raise service.Error('Rango de fechas inválido (máximo 366 días de diferencia).')
-    args = (emp['empresa_id'], emp['id'], start, end)
-    sql = '''SELECT id,'tareas' modulo,tarea_nombre titulo,fecha,estado,revision,hora_programada,
+    module = request.args.get('modulo')
+    view = request.args.get('vista')
+    status = request.args.get('estado')
+    closed = ('finalizada', 'aprobada', 'cancelada')
+    if module not in (None, 'tareas', 'vacios') or view not in (None, 'pendientes', 'historial'):
+        raise service.Error('Bandeja inválida.')
+    if status and (view != 'historial' or status not in closed):
+        raise service.Error('Estado inválido.')
+    today = service.now_local().date()
+    dates = ''
+    args = (emp['empresa_id'], emp['id'])
+    if not view or 'desde' in request.args or 'hasta' in request.args:
+        start = service.date_field(request.args.get('desde', str(today - timedelta(days=30))))
+        end = service.date_field(request.args.get('hasta', str(today + timedelta(days=14))))
+        if start > end or (end - start).days > 366:
+            raise service.Error('Rango de fechas inválido.')
+        dates = ' AND fecha BETWEEN %s AND %s'
+        args += (start, end)
+    tasks = '''SELECT id,'tareas' modulo,tarea_nombre titulo,fecha,estado,revision,hora_programada,
         NULL tipo_envases,NULL modo_registro,NULL pallets_asignados FROM td_asignaciones
-        WHERE empresa_id=%s AND empleado_id=%s AND fecha BETWEEN %s AND %s
-        UNION ALL SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',t.pallets_asignados,' pallets', CASE WHEN t.modo_registro='por_tipo' THEN CONCAT(' - ',t.tipo) ELSE '' END) titulo,
+        WHERE empresa_id=%s AND empleado_id=%s''' + dates
+    empties = '''SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',t.pallets_asignados,' pallets', CASE WHEN t.modo_registro='por_tipo' THEN CONCAT(' - ',t.tipo) ELSE '' END) titulo,
         p.fecha,t.estado,t.revision,NULL hora_programada,t.tipo tipo_envases,t.modo_registro,t.pallets_asignados FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id
-        WHERE t.empresa_id=%s AND t.empleado_id=%s AND p.fecha BETWEEN %s AND %s'''
+        WHERE t.empresa_id=%s AND t.empleado_id=%s''' + dates.replace('fecha', 'p.fecha')
+    sql = tasks if module == 'tareas' else empties if module == 'vacios' else tasks + ' UNION ALL ' + empties
+    if not module:
+        args *= 2
+    source = ' FROM (' + sql + ') bandeja'
+    order = 'fecha DESC,hora_programada IS NULL,hora_programada,modulo,id DESC'
+    counts = {}
     with repo.transaction(read_only=True) as c:
-        total = repo.one(c, 'SELECT COUNT(*) n FROM (' + sql + ') bandeja', (*args, *args))['n']
-        rows = repo.all_rows(c, 'SELECT * FROM (' + sql + ') bandeja ORDER BY fecha DESC,hora_programada IS NULL,hora_programada,modulo,id DESC LIMIT 30 OFFSET %s', (*args, *args, (page - 1) * 30))
+        if view:
+            done = "estado IN ('finalizada','aprobada','cancelada')"
+            totals = repo.one(c, 'SELECT COUNT(*) n, SUM(' + done + ') completadas' + source, args)
+            history = int(totals['completadas'] or 0)
+            counts = dict(historial=history, pendientes=int(totals['n']) - history)
+            total = counts[view]
+            if view == 'pendientes':
+                source += ' WHERE NOT (' + done + ')'
+                order = "CASE estado WHEN 'en_curso' THEN 0 WHEN 'pausada' THEN 1 ELSE 2 END, fecha, hora_programada IS NULL, hora_programada, modulo, id"
+            elif status:
+                order = 'fecha DESC, hora_programada DESC, modulo, id DESC'
+                source += ' WHERE estado=%s'
+                args += (status,)
+                total = repo.one(c, 'SELECT COUNT(*) n' + source, args)['n']
+            else:
+                order = 'fecha DESC, hora_programada DESC, modulo, id DESC'
+                source += ' WHERE ' + done
+        else:
+            total = repo.one(c, 'SELECT COUNT(*) n' + source, args)['n']
+        rows = repo.all_rows(c, 'SELECT *' + source + ' ORDER BY ' + order + ' LIMIT 30 OFFSET %s', (*args, (page - 1) * 30))
         active = repo.all_rows(c, """SELECT id,'tareas' modulo FROM td_asignaciones WHERE empresa_id=%s AND empleado_id=%s
             AND estado IN ('en_curso','pausada') UNION ALL SELECT id,'vacios' modulo FROM cv_tareas WHERE empresa_id=%s
             AND empleado_id=%s AND estado IN ('en_curso','pausada')""", (emp['empresa_id'], emp['id'], emp['empresa_id'], emp['id']))
@@ -103,7 +140,7 @@ def inbox():
             row['pallets_asignados'] = int(row['pallets_asignados'])
         row.update(service.schedule_metadata(row))
         row['url'] = f"/api/v1/mobile/{row['modulo']}/asignaciones/{row['id']}"
-    return jsonify(serialize(dict(items=rows, total=total, page=page, per_page=30, activa=active[0] if active else None,
+    return jsonify(serialize(dict(items=rows, conteos=counts, total=total, page=page, per_page=30, activa=active[0] if active else None,
                                   fecha_servidor=service.now_local())))
 
 

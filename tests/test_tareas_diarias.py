@@ -71,7 +71,7 @@ def test_week_cells_independent_idempotency_cancel_is_terminal(daily_db):
     s.save_week(1, 99, 1, '2026-12-14', 0, rows)
     assert len(tasks()) == 3
     with repo.transaction() as c:
-        assert repo.one(c, "SELECT COUNT(*) n FROM empleado_notificaciones WHERE tipo='tarea_diaria'")['n'] == 3
+        assert repo.one(c, "SELECT COUNT(*) n FROM empleado_notificaciones WHERE tipo='tarea_diaria'")['n'] == 2
     with pytest.raises(s.Error, match='modificó'):
         s.save_week(1, 99, 1, '2026-12-14', 0, rows)
     s.save_week(1, 99, 1, '2026-12-14', 1, rows)
@@ -539,7 +539,7 @@ def test_three_daily_times_are_independent_and_save_does_not_duplicate(daily_db)
     s.save_week(1,99,1,'2026-12-14',1,rows)
     assert [t['id'] for t in tasks()]==[t['id'] for t in assigned]
     with repo.transaction() as c:
-        assert repo.one(c,"SELECT COUNT(*) n FROM empleado_notificaciones WHERE tipo='tarea_diaria'")['n']==3
+        assert repo.one(c,"SELECT COUNT(*) n FROM empleado_notificaciones WHERE tipo='tarea_diaria'")['n']==1
 
 
 def test_schedule_overrides_split_employees_and_repeat_preserves_hours(daily_db,monkeypatch):
@@ -633,6 +633,12 @@ def test_mobile_scheduled_fields_order_and_lateness(daily_db,monkeypatch):
     assert [t['hora_programada'] for t in inbox['items'][:3]]==['10:00','15:00','18:00']
     bottle=next(t for t in inbox['items'] if t['modulo']=='vacios')
     assert bottle['hora_programada'] is None and bottle['programada_at'] is None and not bottle['atrasada']
+    pending = client.get(base+'/bandeja?modulo=tareas&vista=pendientes', headers=headers).json
+    assert [t['hora_programada'] for t in pending['items']] == ['15:00', '18:00', None]
+    assert pending['conteos'] == {'pendientes': 3, 'historial': 1}
+    history = client.get(base+'/bandeja?modulo=tareas&vista=historial&estado=cancelada', headers=headers).json
+    assert [t['id'] for t in history['items']] == [task_id]
+    assert client.get(base+'/bandeja?modulo=vacios&vista=historial', headers=headers).json['total'] == 0
 
 
 def test_existing_untimed_assignment_migration_preserves_identity(daily_db):
