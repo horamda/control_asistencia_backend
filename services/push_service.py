@@ -1,6 +1,6 @@
 """Notificaciones push con Firebase Cloud Messaging (API HTTP v1), para Android y la app web.
 
-Configuracion (variables de entorno, sin ellas todo queda desactivado y no se encola nada):
+Configuracion (sin credenciales no se encola push; la bandeja funciona igualmente):
   FIREBASE_SERVICE_ACCOUNT      JSON de la cuenta de servicio (o FIREBASE_SERVICE_ACCOUNT_B64 en base64)
   FIREBASE_WEB_CONFIG           JSON de configuracion web de Firebase (apiKey, projectId, ...), publico
   FIREBASE_WEB_VAPID_KEY        clave publica VAPID para web push, publica
@@ -129,25 +129,32 @@ def quitar_dispositivo(empleado, token):
 
 # --- Cola ----------------------------------------------------------------------------------------
 
-def encolar(c, empresa_id, empleado_ids, tipo, titulo, cuerpo, datos=None, clave=None, regla=None, bandeja=None):
+def encolar(c, empresa_id, empleado_ids, tipo, titulo, cuerpo, datos=None, clave=None, regla=None, bandeja=None, *, push=True):
     """Registra el aviso dentro de la transaccion del llamador: la notificacion de la bandeja (si el tipo va a la
     bandeja; notificaciones_service) y, con Firebase configurado, el push en la cola con su notificacion_id.
     clave evita duplicados en los dos (se le suma el empleado). Devuelve cuantos avisos nuevos registro.
 
     La regla de la empresa (push_reglas_service; por defecto la del tipo) decide si el aviso esta activo (si no lo
     esta, no hay push ni bandeja) y si el push sale ahora, al terminar el horario de silencio o en el proximo
-    resumen (lote). La bandeja se actualiza siempre al momento. bandeja=False: solo push (recordatorios)."""
+    resumen (lote). La bandeja se actualiza siempre al momento. bandeja=False: solo push (recordatorios).
+    Para tareas y vacíos la regla silencia solo el push: conserva su bandeja. push=False: solo bandeja."""
     ids = sorted({int(i) for i in empleado_ids or [] if i})
     if not ids:
         return 0
     clave_regla = regla or reglas_push.TIPO_REGLA.get(tipo)
     enviar, programado, lote = reglas_push.planificar(empresa_id, clave_regla) if clave_regla else (True, None, None)
-    if not enviar:
+    # Operational inbox entries survive muted pushes; the app reads current state
+    # independently of delivery. Other modules retain their existing semantics.
+    operativo = tipo in ('tarea_diaria', 'vacios_asignacion')
+    if not enviar and not operativo:
         return 0
+    if operativo:
+        datos = dict(datos or {})
+        datos.setdefault('vence_at', (now_local() + dt.timedelta(days=1)).isoformat())
     guardar = notificaciones.en_bandeja(tipo) if bandeja is None else bandeja
     notificacion_de, nuevas = (notificaciones.guardar(c, empresa_id, ids, tipo, titulo, cuerpo, datos, clave)
                                if guardar else ({}, 0))
-    if not activo():
+    if not push or not enviar or not activo():
         return nuevas
     ahora = now_local()
     base = {k: str(v) for k, v in (datos or {}).items() if v is not None}
@@ -273,11 +280,17 @@ def _mensaje(token, titulo, cuerpo, datos):
     base = (os.getenv("FRONTEND_WEB_URL") or "").rstrip("/")
     if base.startswith("https://"):
         mensaje["webpush"] = {"fcm_options": {"link": base + datos.get("ruta", "/")}}
+    if datos.get('vence_at'):
+        ttl = max(0, min(2419200, int((dt.datetime.fromisoformat(datos['vence_at']) - now_local()).total_seconds())))
+        mensaje['android']['ttl'] = f'{ttl}s'
+        mensaje.setdefault('webpush', {})['headers'] = {'TTL': str(ttl)}
     return {"message": mensaje}
 
 
 def enviar_a_token(cred, token, titulo, cuerpo, datos):
     """Devuelve (ok, error, invalido). invalido=True si Firebase indica que el token ya no sirve."""
+    if datos.get('vence_at') and dt.datetime.fromisoformat(datos['vence_at']) <= now_local():
+        return False, 'Aviso vencido', False
     status, data = _post(
         f"https://fcm.googleapis.com/v1/projects/{cred['project_id']}/messages:send",
         json.dumps(_mensaje(token, titulo, cuerpo, datos)).encode("utf-8"),
@@ -350,13 +363,20 @@ def procesar_cola(limite=200, *, enviar=None):
                 c.execute("UPDATE push_envios SET estado='enviando' WHERE id=%s AND estado IN ('pendiente','reintentar')",
                           (candidato["id"],))
                 if c.rowcount:
-                    reservados.append(candidato)
+                    from services.operaciones_avisos_service import preparar_envio
+                    replacement, reason, deferred = preparar_envio(c, candidato, now_local())
+                    if reason:
+                        c.execute("UPDATE push_envios SET estado='descartado',error=%s WHERE id=%s", (reason, candidato['id']))
+                    elif deferred:
+                        c.execute("UPDATE push_envios SET estado='pendiente',programado_para=%s WHERE id=%s", (deferred, candidato['id']))
+                    else:
+                        reservados.append(replacement or candidato)
         if not reservados:
             continue
         envio = reservados[0]
         with db.transaction(read_only=True) as c:
-            dispositivos = db.all_rows(c, "SELECT id, token FROM push_dispositivos WHERE empleado_id=%s AND activo=1",
-                                       (envio["empleado_id"],))
+            dispositivos = db.all_rows(c, "SELECT id, token FROM push_dispositivos WHERE empresa_id=%s AND empleado_id=%s AND activo=1",
+                                       (envio["empresa_id"], envio["empleado_id"]))
         if not dispositivos:
             estado, error, ok = "sin_dispositivo", None, 0
             resumen["sin_dispositivo"] += 1

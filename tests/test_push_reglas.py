@@ -143,13 +143,13 @@ def test_varios_del_mismo_resumen_salen_en_un_solo_aviso(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "clave-de-prueba-de-al-menos-32-caracteres")
     lote = "revision:justificaciones:202610170800"
     pendientes = [
-        dict(id=1, empleado_id=50, tipo="revision_pendiente", titulo="Justificación para revisar", cuerpo="Perez Ana",
+        dict(id=1, empresa_id=1, empleado_id=50, tipo="revision_pendiente", titulo="Justificación para revisar", cuerpo="Perez Ana",
              intentos=0, datos='{"ruta": "/revisiones/justificaciones"}', lote=lote),
-        dict(id=2, empleado_id=50, tipo="revision_pendiente", titulo="Justificación para revisar", cuerpo="Gómez Luis",
+        dict(id=2, empresa_id=1, empleado_id=50, tipo="revision_pendiente", titulo="Justificación para revisar", cuerpo="Gómez Luis",
              intentos=0, datos="{}", lote=lote),
-        dict(id=3, empleado_id=50, tipo="revision_pendiente", titulo="Vacaciones para revisar", cuerpo="Díaz Sofía",
+        dict(id=3, empresa_id=1, empleado_id=50, tipo="revision_pendiente", titulo="Vacaciones para revisar", cuerpo="Díaz Sofía",
              intentos=0, datos="{}", lote=lote),
-        dict(id=4, empleado_id=60, tipo="justificacion", titulo="Justificación aprobada", cuerpo="Tu justificación…",
+        dict(id=4, empresa_id=1, empleado_id=60, tipo="justificacion", titulo="Justificación aprobada", cuerpo="Tu justificación…",
              intentos=0, datos="{}", lote=None),
     ]
     actualizados, enviados, consultas = [], [], []

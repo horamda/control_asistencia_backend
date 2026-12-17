@@ -92,7 +92,7 @@ def test_acuses_invalidos_no_escriben(base, envio_id, firma, evento, status):
 
 def test_cada_push_lleva_su_envio_y_su_firma(monkeypatch):
     enviados = []
-    pendiente = {"id": 41, "empleado_id": 10, "tipo": "comunicado", "titulo": "T", "cuerpo": "C", "intentos": 0,
+    pendiente = {"id": 41, "empresa_id": 1, "empleado_id": 10, "tipo": "comunicado", "titulo": "T", "cuerpo": "C", "intentos": 0,
                  "datos": '{"comunicado_id": "5", "ruta": "/comunicados/5"}'}
 
     class Cursor:

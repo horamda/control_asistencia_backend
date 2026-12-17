@@ -46,6 +46,11 @@ def _revision(modulo, nombre, descripcion, destinatarios=(JEFE, RRHH), posibles=
 
 
 CATALOGO = [
+    _r("tareas_diarias", "empleado", "Tareas diarias", "Resumen del plan, anulaciones y devoluciones. Desactivar silencia el push; la bandeja se conserva. Aprobaciones solo en bandeja."),
+    _r("vacios", "empleado", "Clasificación de vacíos", "Resumen de asignaciones y anulaciones. Desactivar silencia el push; la bandeja se conserva. Aprobaciones solo en bandeja."),
+    dict(_r("tareas_recordatorio", "empleado", "Recordatorio de tareas con horario",
+            "Solo tareas pendientes. Agrupa las del mismo horario y vence al llegar la hora programada.",
+            parametro=dict(etiqueta="Minutos antes", default=10, min=1, max=120)), activo_default=False),
     _r("reuniones", "empleado", "Cambios en reuniones", "Reunión nueva, cambio de horario o lugar, fecha cancelada o reactivada."),
     _r("recordatorio_reunion", "empleado", "Recordatorio de reunión", "Antes de empezar, a quien todavía no registró la asistencia.",
        urgente=True, parametro=dict(etiqueta="Minutos antes", default=30, min=5, max=240)),
@@ -88,6 +93,8 @@ POR_CLAVE = {r["clave"]: r for r in CATALOGO}
 
 # Regla de cada tipo de push. Los que no estan (comunicado, prueba) no tienen regla: salen siempre y al momento.
 TIPO_REGLA = {
+    "tarea_diaria": "tareas_diarias", "vacios_asignacion": "vacios",
+    "tareas_recordatorio": "tareas_recordatorio",
     "reunion_nueva": "reuniones", "reunion_cambio": "reuniones", "reunion_cancelada": "reuniones",
     "reunion_reactivada": "reuniones", "reunion_horario": "reuniones", "recordatorio": "recordatorio_reunion",
     "salida_pendiente": "salida_pendiente", "justificacion": "justificacion", "vacaciones": "vacaciones",
@@ -125,7 +132,7 @@ def _lista(texto):
 
 
 def _defecto(meta):
-    return dict(clave=meta["clave"], activo=True, destinatarios=list(meta["destinatarios"]), momento="inmediato",
+    return dict(clave=meta["clave"], activo=meta.get("activo_default", True), destinatarios=list(meta["destinatarios"]), momento="inmediato",
                 horarios=[], dias=[], parametro=meta["parametro"]["default"] if meta["parametro"] else None)
 
 

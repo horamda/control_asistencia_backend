@@ -119,6 +119,8 @@ def create_plan(empresa_id, actor_id, data, assignments):
             task_id = repo.insert(c, 'cv_tareas', dict(plan_id=plan_id, empresa_id=empresa_id, empleado_id=employee['id'],
                 empleado_nombre=f"{employee['apellido']} {employee['nombre']}", pallets_asignados=qty, tipo=kind, modo_registro='por_tipo'))
             audit(c, task_id, 'web', actor_id, 'asignar', {'pallets': qty, 'tipo_envases': kind})
+        from services.operaciones_avisos_service import resumen_plan
+        resumen_plan(c, empresa_id, 'vacios', plan_id, 0, [(e['id'], 'asignada') for e, _, _ in employees])
     return plan_id
 
 
@@ -343,6 +345,11 @@ def review(empresa_id, actor_id, task_id, data):
             if task['estado'] != 'finalizada':
                 raise VaciosError('Solo se aprueban tareas finalizadas.', 409)
             c.execute("UPDATE cv_tareas SET estado='aprobada' WHERE id=%s", (task_id,))
+            from services.push_service import encolar
+            encolar(c, empresa_id, [task['empleado_id']], 'vacios_asignacion', 'Asignación aprobada',
+                    f"Se aprobó tu clasificación de {task['pallets_asignados']} pallets.",
+                    {'asignacion_id': task_id, 'ruta': f'/vacios/{task_id}', 'accion': 'aprobada'},
+                    f'cv:{task_id}:{revision + 1}:aprobada', push=False)
         c.execute('UPDATE cv_tareas SET revision=revision+1 WHERE id=%s', (task_id,))
         audit(c, task_id, 'web', actor_id, 'revisar', {k: v for k, v in data.items() if k != 'csrf_token'})
 

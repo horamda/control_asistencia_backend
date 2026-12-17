@@ -1,5 +1,9 @@
 # Tareas diarias — contrato 1.64.0
 
+## Avisos operativos (actualización 17/12/2026)
+
+Ver [agrupación, recordatorios opcionales y contrato de notificaciones](avisos_operativos.md). Esta sección reemplaza el comportamiento de push descrito en versiones anteriores.
+
 ## Bandeja unificada y vacíos por tipo (1.64.0)
 
 `GET /api/v1/mobile/tareas/bandeja` agrega `tipo_envases`, `modo_registro`, `pallets_asignados` y `tipo_fijado`. Para tareas generales: null, null, null y false. Para vacíos nuevos: tipo planificado, `por_tipo`, cantidad entera y true. El título incluye el tipo. Conservar una tarjeta por `(modulo,id)`: 1 propio + 1 mixto + 1 competencia del mismo operario/plan/día son tres asignaciones independientes. Cada una tiene su reloj y evidencia; abrir no inicia. La ejecución de tareas generales no cambia. Ver [contrato vigente de vacíos](vacios_mobile.md).
@@ -24,7 +28,7 @@ Sin horario, `hora_programada` y `programada_at` son null y `atrasada` es false.
 
 Orden: fecha descendente, con las horas de cada día ascendentes y las asignaciones sin horario al final; empate por ID descendente (en la bandeja, módulo y luego ID). El total y la paginación cuentan ejecuciones, no días ni tareas del catálogo. Flutter no debe agrupar como un solo registro varias horas del mismo empleado/tarea/día.
 
-El horario es un objetivo: el empleado puede iniciar antes de la hora dentro del día asignado. Sigue prohibido iniciar en una fecha futura o mientras haya otra actividad en curso/pausada, incluso de vacíos. El cronómetro nunca se inicia por llegar la hora. No se agregan recordatorios automáticos por horario en esta entrega. La notificación `tarea_diaria` incluye `hora_programada` como string (`""` si no tiene horario) y el ID específico de la ejecución.
+El horario es un objetivo: el empleado puede iniciar antes de la hora dentro del día asignado. Sigue prohibido iniciar en una fecha futura o mientras haya otra actividad en curso/pausada, incluso de vacíos. El cronómetro nunca se inicia por llegar la hora. Los recordatorios por horario son opcionales; ver la configuración de avisos operativos. La notificación `tarea_diaria` incluye `hora_programada` como string (`""` si no tiene horario) y el ID específico de la ejecución.
 
 Migración: `scripts/migrate_20261216_02_tareas_horarios.py`, incluida en bootstrap. Guarda horarios en `td_catalogo` y `td_filas`, hora en `td_asignaciones` y una clave única por fila/fecha/hora (incluye sin hora). Las asignaciones previas conservan ID, revisión, tiempos e historial, con hora null.
 

@@ -75,13 +75,13 @@
     <header class="epp-section-heading">
       <div>
         <h3>Configuración de avisos</h3>
-        <p>Qué avisos manda el sistema solo, a quién y cuándo. Los cambios rigen para los avisos nuevos. Los comunicados que mandás vos siempre salen al momento (o cuando los programes).</p>
+        <p>Qué avisos manda el sistema solo, a quién y cuándo. Los cambios rigen para los avisos nuevos. En tareas y vacíos también se revisan antes de enviar los pendientes. Los comunicados que mandás vos siempre salen al momento (o cuando los programes).</p>
       </div>
     </header>
 
     <fieldset class="epp-fieldset">
       <legend>Horario de silencio</legend>
-      <p class="helper-text">Lo que se genere en este horario sale cuando termina. Los avisos urgentes (salida sin fichar, reunión por empezar) se descartan porque ya no tienen sentido. Dejalo vacío para no usarlo.</p>
+      <p class="helper-text">Lo que se genere en este horario sale cuando termina. Los avisos urgentes (salida sin fichar, reunión por empezar) se descartan porque ya no tienen sentido. Los recordatorios de tareas que vencen antes del fin del silencio se omiten. Dejalo vacío para no usarlo.</p>
       <div class="com-silencio">
         <label>Desde<input type="time" name="silencio_desde" value="{{ silencio_desde.strftime('%H:%M') if silencio_desde else '' }}"></label>
         <label>Hasta<input type="time" name="silencio_hasta" value="{{ silencio_hasta.strftime('%H:%M') if silencio_hasta else '' }}"></label>

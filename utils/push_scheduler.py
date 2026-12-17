@@ -20,6 +20,14 @@ def enviar():
         logging.getLogger(__name__).exception("Error enviando notificaciones push")
 
 
+def tareas_programadas():
+    try:
+        from services.operaciones_avisos_service import recordatorios
+        recordatorios()
+    except Exception:
+        logging.getLogger(__name__).exception("Error en recordatorios de tareas")
+
+
 def recordar():
     try:
         from services.reunion_avisos import recordatorios
@@ -78,6 +86,8 @@ def init_push_scheduler(app):
     zone = ZoneInfo("America/Argentina/Buenos_Aires")
     _scheduler = BackgroundScheduler(daemon=True, timezone=zone)
     inicio = datetime.now(zone) + timedelta(seconds=30)
+    _scheduler.add_job(tareas_programadas, "interval", minutes=1, id="push_tareas_recordatorios",
+                       max_instances=1, coalesce=True, next_run_time=inicio + timedelta(seconds=10))
     _scheduler.add_job(recordar, "interval", minutes=5, id="push_recordatorios", max_instances=1, coalesce=True,
                        next_run_time=inicio)
     _scheduler.add_job(salidas, "interval", minutes=5, id="push_salidas", max_instances=1, coalesce=True,

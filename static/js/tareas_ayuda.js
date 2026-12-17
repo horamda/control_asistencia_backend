@@ -25,18 +25,36 @@
     const tip = document.createElement('span');
     tip.id = 'td-help-' + ++id;
     tip.setAttribute('role', 'tooltip');
+    tip.setAttribute('popover', 'manual');
     tip.textContent = help[kind] + ' Para continuar en semanas futuras, activá la repetición automática del plan completo de la sucursal. Las semanas ya guardadas se conservan.';
     button.setAttribute('aria-describedby', tip.id);
     wrap.append(button, tip);
     host.append(wrap);
     let pinned = false;
-    const hide = () => { pinned = false; tip.hidden = true; };
+    const hide = () => {
+      pinned = false;
+      if (tip.matches(':popover-open')) tip.hidePopover();
+      tip.hidden = true;
+    };
     hide();
-    const show = () => { tip.hidden = false; };
+    const show = () => {
+      tip.hidden = false;
+      // Top layer avoids clipping inside tables and modal dialogs. Fixed
+      // positioning keeps the help from resizing its row and retriggering hover.
+      if (tip.showPopover && !tip.matches(':popover-open')) tip.showPopover();
+      const anchor = button.getBoundingClientRect();
+      const box = tip.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8)) + 'px';
+      const below = anchor.bottom + 8;
+      tip.style.top = Math.max(8, below + box.height <= window.innerHeight - 8
+        ? below : anchor.top - box.height - 8) + 'px';
+    };
     wrap.addEventListener('mouseenter', show);
     wrap.addEventListener('mouseleave', () => { if (!pinned) hide(); });
     button.addEventListener('focus', show);
     button.addEventListener('blur', hide);
+    window.addEventListener('resize', hide);
+    document.addEventListener('scroll', hide, true);
     button.addEventListener('click', () => {
       if (pinned) return hide();
       button.focus();

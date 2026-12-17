@@ -9,8 +9,10 @@
   font:bold 14px/1 sans-serif; cursor:help;
 }
 .td-help [role=tooltip]:not([hidden]) {
-  display:block; width:min(30ch, 100%); box-sizing:border-box;
-  margin:6px 0; padding:10px; border:1px solid var(--border);
+  display:block; position:fixed; inset:auto; z-index:1100;
+  width:min(34ch, calc(100vw - 16px)); max-height:calc(100vh - 16px);
+  overflow-y:auto; box-sizing:border-box;
+  margin:0; padding:10px; border:1px solid var(--border);
   border-radius:8px; background:var(--surface-soft); color:var(--text);
   font-size:13px; line-height:1.45; font-weight:400; white-space:normal;
 }

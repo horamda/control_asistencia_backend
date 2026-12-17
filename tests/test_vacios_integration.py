@@ -73,6 +73,11 @@ def database(monkeypatch):
         from scripts.migrate_20261216_05_vacios_plan_tipo import migrate_cursor as migrate_plan_type
         migrate_plan_type(c)
         migrate_plan_type(c)
+        from scripts.migrate_20261017_02_notificaciones import TABLE
+        from services import push_service, push_reglas_service
+        c.execute(TABLE)
+        monkeypatch.setattr(push_service, 'activo', lambda: False)
+        push_reglas_service.invalidar()
         db.commit()
         monkeypatch.setattr(service, 'now_local', lambda: datetime(2026, 12, 15, 8))
         yield connect

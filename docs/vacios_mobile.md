@@ -1,5 +1,9 @@
 # Clasificación de envases vacíos — contrato FichaYA 1.64.0
 
+## Avisos operativos (actualización 17/12/2026)
+
+Ver [agrupación, recordatorios opcionales y contrato de notificaciones](avisos_operativos.md). Esta sección reemplaza el comportamiento de push descrito en versiones anteriores.
+
 ## Cambio de planificación
 
 **El supervisor define ahora cantidad y tipo de envases desde el panel. Cada combinación de operario y tipo genera una asignación independiente.** Flutter ejecuta la asignación, sin elegir ni cambiar su tipo.

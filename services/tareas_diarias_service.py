@@ -54,13 +54,16 @@ def audit(c, company, entity, entity_id, actor, action, data, *, employee=False,
         datos=json.dumps(data, ensure_ascii=False, default=str), creado_at=now_local(), envio_id=envio, envio_hash=digest))
 
 
-def notify(c, task, action):
+def notify(c, task, action, changes=None):
+    if changes is not None and action in ('asignada', 'actualizada'):
+        changes.append((task['empleado_id'], action))
+        return
     from services.push_service import encolar
     encolar(c, task['empresa_id'], [task['empleado_id']], 'tarea_diaria', 'Tareas de FichaYA',
-            f"{task['tarea_nombre']} · {task['fecha']} {task.get('hora_programada') or 'sin horario'}: {action}",
+            f"{task['tarea_nombre']} · {task['fecha']} {task.get('hora_programada') or 'sin horario'}: {action}" + (f". Motivo: {task.get('revision_nota', '')}" if action == 'devuelta' else ''),
             {'asignacion_id': task['id'], 'ruta': f"/tareas/{task['id']}", 'accion': action,
              'hora_programada': task.get('hora_programada') or ''},
-            f"td:{task['id']}:{task['revision']}:{action}")
+            f"td:{task['id']}:{task['revision']}:{action}", push=action != 'aprobada')
 
 
 def save_catalog(company, actor, data, task_id=None):
@@ -191,18 +194,18 @@ def cancel(company, actor, task_id, data):
         audit(c, company, 'plan', plan['id'], actor, 'anular_asignacion', {'asignacion_id': task_id, 'motivo': reason})
 
 
-def _sync_assignment(c, company, branch, row, employee, catalog, day, selected, actor, cancellation_reason):
+def _sync_assignment(c, company, branch, row, employee, catalog, day, selected, actor, cancellation_reason, changes=None):
     existing = repo.all_rows(c, 'SELECT * FROM td_asignaciones WHERE fila_id=%s AND fecha=%s ORDER BY id FOR UPDATE', (row['id'], day))
     by_hour = {task['hora_programada']: task for task in existing}
     desired = (row['horarios'] or [None]) if selected else []
     for task in existing:
         if task['hora_programada'] not in desired:
-            _sync_occurrence(c, company, branch, row, employee, catalog, day, False, actor, cancellation_reason, task['hora_programada'], task)
+            _sync_occurrence(c, company, branch, row, employee, catalog, day, False, actor, cancellation_reason, task['hora_programada'], task, changes)
     for hour in desired:
-        _sync_occurrence(c, company, branch, row, employee, catalog, day, True, actor, cancellation_reason, hour, by_hour.get(hour))
+        _sync_occurrence(c, company, branch, row, employee, catalog, day, True, actor, cancellation_reason, hour, by_hour.get(hour), changes)
 
 
-def _sync_occurrence(c, company, branch, row, employee, catalog, day, selected, actor, cancellation_reason, hour, task):
+def _sync_occurrence(c, company, branch, row, employee, catalog, day, selected, actor, cancellation_reason, hour, task, changes=None):
     if not selected:
         if task and task['estado'] != 'cancelada':
             if task['estado'] != 'pendiente':
@@ -222,7 +225,7 @@ def _sync_occurrence(c, company, branch, row, employee, catalog, day, selected, 
             c.execute("UPDATE td_asignaciones SET estado='pendiente',lugar=%s,cantidad=%s,revision=revision+1 WHERE id=%s",
                       (row['lugar'], row['cantidad'], task['id']))
             audit(c, company, 'asignacion', task['id'], actor, 'actualizar', {'lugar': row['lugar'], 'cantidad': row['cantidad']})
-            notify(c, dict(task, revision=task['revision'] + 1), 'actualizada')
+            notify(c, dict(task, revision=task['revision'] + 1), 'actualizada', changes)
         return
     if day < now_local().date():
         raise Error('No se pueden crear nuevas asignaciones para días pasados.')
@@ -234,7 +237,7 @@ def _sync_occurrence(c, company, branch, row, employee, catalog, day, selected, 
         cantidad=row['cantidad'], unidad=catalog['unidad'], foto_requerida=catalog['foto_requerida'], prioridad=catalog['prioridad']))
     audit(c, company, 'asignacion', task_id, actor, 'asignar', {'fila_id': row['id'], 'fecha': day, 'hora_programada': hour, 'empleado_id': employee['id']})
     notify(c, {'id': task_id, 'empresa_id': company, 'empleado_id': employee['id'], 'tarea_nombre': catalog['nombre'],
-               'fecha': day, 'hora_programada': hour, 'revision': 0}, 'asignada')
+               'fecha': day, 'hora_programada': hour, 'revision': 0}, 'asignada', changes)
 
 
 def save_week(company, actor, branch, week, revision, rows, repeat=False, *, only_if_missing=False, cancellation_reason=''):
@@ -275,6 +278,7 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
             raise Error('Otra persona modificó esta semana. Recargue antes de guardar.', 409)
         old_rows = repo.all_rows(c, 'SELECT * FROM td_filas WHERE plan_id=%s', (plan['id'],))
         old_by_key = {r['clave']: r for r in old_rows}
+        changes = []
         occurrence_count = 0
         for row in parsed:
             old = old_by_key.get(row['clave'])
@@ -310,13 +314,15 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
                 selected = d in row['dias']
                 if selected and not catalog['activo'] and (not old or not old['dias'] & (1 << d)):
                     raise Error('No se generan nuevas asignaciones de una tarea inactiva.')
-                _sync_assignment(c, company, branch, row, employee, catalog, week + timedelta(days=d), selected, actor, cancellation_reason)
+                _sync_assignment(c, company, branch, row, employee, catalog, week + timedelta(days=d), selected, actor, cancellation_reason, changes)
         for old in old_rows:
             if old['clave'] not in keys and old['activo']:
                 for d in range(7):
-                    _sync_assignment(c, company, branch, old, None, None, week + timedelta(days=d), False, actor, cancellation_reason)
+                    _sync_assignment(c, company, branch, old, None, None, week + timedelta(days=d), False, actor, cancellation_reason, changes)
                 c.execute('UPDATE td_filas SET activo=0,dias=0 WHERE id=%s', (old['id'],))
         c.execute('UPDATE td_planes SET revision=revision+1,repetir=%s WHERE id=%s', (int(bool(repeat)), plan['id']))
+        from services.operaciones_avisos_service import resumen_plan
+        resumen_plan(c, company, 'tareas', plan['id'], revision + 1, changes)
         audit(c, company, 'plan', plan['id'], actor, 'guardar', {'antes': old_rows, 'despues': parsed, 'repetir': bool(repeat)})
     return plan['id']
 
@@ -486,4 +492,4 @@ def review(company, actor, task_id, data):
         else:
             c.execute("UPDATE td_asignaciones SET estado='aprobada',revision_nota=%s,revision=revision+1 WHERE id=%s", (note, task_id))
         audit(c, company, 'asignacion', task_id, actor, action, {'nota': note, 'cierre': task})
-        notify(c, dict(task, revision=task['revision'] + 1), 'devuelta' if action == 'devolver' else 'aprobada')
+        notify(c, dict(task, revision=task['revision'] + 1, revision_nota=note), 'devuelta' if action == 'devolver' else 'aprobada')
