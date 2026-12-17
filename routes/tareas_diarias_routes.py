@@ -113,12 +113,17 @@ def inbox():
     with repo.transaction(read_only=True) as c:
         if view:
             done = "estado IN ('finalizada','aprobada','cancelada')"
-            totals = repo.one(c, 'SELECT COUNT(*) n, SUM(' + done + ') completadas' + source, args)
+            # Hoy y seis días más, sin ocultar atrasadas ni trabajo iniciado.
+            horizon = today + timedelta(days=7)
+            visible = "(fecha < %s OR estado IN ('en_curso','pausada'))"
+            totals = repo.one(c, 'SELECT COUNT(*) n, SUM(' + done + ') completadas' +
+                              source + ' WHERE ' + done + ' OR ' + visible, (*args, horizon))
             history = int(totals['completadas'] or 0)
             counts = dict(historial=history, pendientes=int(totals['n']) - history)
             total = counts[view]
             if view == 'pendientes':
-                source += ' WHERE NOT (' + done + ')'
+                source += ' WHERE NOT (' + done + ') AND ' + visible
+                args += (horizon,)
                 order = "CASE estado WHEN 'en_curso' THEN 0 WHEN 'pausada' THEN 1 ELSE 2 END, fecha, hora_programada IS NULL, hora_programada, modulo, id"
             elif status:
                 order = 'fecha DESC, hora_programada DESC, modulo, id DESC'
