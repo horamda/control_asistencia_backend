@@ -35,15 +35,18 @@ def database(monkeypatch):
     try:
         for sql in [
             'CREATE TABLE empresas(id INT PRIMARY KEY)',
-            'CREATE TABLE sucursales(id INT PRIMARY KEY,nombre VARCHAR(100))',
+            'CREATE TABLE sucursales(id INT PRIMARY KEY,nombre VARCHAR(100),empresa_id INT)',
             'CREATE TABLE sectores(id INT PRIMARY KEY,nombre VARCHAR(100))',
             'CREATE TABLE puestos(id INT PRIMARY KEY,nombre VARCHAR(100))',
             'CREATE TABLE empleados(id INT PRIMARY KEY,empresa_id INT,sucursal_id INT,sector_id INT,puesto_id INT,activo INT,legajo VARCHAR(80),nombre VARCHAR(100),apellido VARCHAR(100))',
             'INSERT INTO empresas VALUES(1),(2)',
-            "INSERT INTO sucursales VALUES(1,'Central'),(2,'Otra'),(3,'Empresa B')",
+            "INSERT INTO sucursales VALUES(1,'Central',1),(2,'Otra',1),(3,'Empresa B',2)",
             "INSERT INTO sectores VALUES(1,'Entrega')", "INSERT INTO puestos VALUES(1,'Chofer')",
             "INSERT INTO empleados VALUES(10,1,1,1,1,1,'0010','Ana','Perez'),(11,1,1,1,1,1,'0011','Luis','Garcia'),(12,1,2,1,1,1,'0012','Otra','Sucursal'),(13,1,1,1,1,1,'0013','Persona','Ajena'),(20,2,3,1,1,1,'0020','Otra','Empresa')",
         ]: c.execute(sql)
+        config_sql=(Path(__file__).resolve().parents[1]/'migrations/20260715_01_system_config.sql').read_text(encoding='utf-8')
+        for statement in config_sql.split(';'):
+            if statement.strip(): c.execute(statement)
         sql=(Path(__file__).resolve().parents[1]/'migrations/20261002_01_seguridad_higiene.sql').read_text(encoding='utf-8')
         for _ in range(2):
             for statement in sql.split(';'):
