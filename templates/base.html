@@ -161,7 +161,51 @@
             </div>
             {% endif %}
 
-            {% if (can_web("empleados") or can_web("legajos")) or (can_web("comunicados")) or (can_web("pedidos_empleados")) or (can_web("reintegros")) or (can_web('validacion_carga')) %}<div class="nav-label nav-section-label">Personal</div>{% endif %}
+            {% if can_web('clasificacion_vacios') or can_web('tareas_diarias') or can_web('validacion_carga') %}
+              <div class="nav-label nav-section-label">Almacén</div>
+            {% endif %}
+            {% if can_web('tareas_diarias') %}
+              <div class="nav-group" data-collapsible="1">
+                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-tareas-diarias"><span class="nav-toggle-label"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4M16 2v4M4 10h16m-12 5 2 2 5-4"/></svg><span class="nav-label">Tareas diarias</span></span><span class="nav-caret" aria-hidden="true"></span></button>
+                <div class="nav-submenu" id="nav-submenu-tareas-diarias"><a class="nav-link" href="{{ url_for('tareas_web.index') }}">Seguimiento y productividad</a>{% if can_web('tareas_diarias','crear') %}<a class="nav-link" href="{{ url_for('tareas_web.planner') }}">Planificador semanal</a>{% endif %}<a class="nav-link" href="{{ url_for('tareas_web.catalog') }}">Catálogo de tareas</a></div>
+              </div>
+            {% endif %}
+            {% if can_web('clasificacion_vacios') %}
+              <div class="nav-group" data-collapsible="1">
+                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-vacios">
+                  <span class="nav-toggle-label">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M4 18h16M5 4h6v10H5zM13 4h6v10h-6zM6 18v3M18 18v3"/></svg>
+                    <span class="nav-label">Clasificación de vacíos</span>
+                  </span><span class="nav-caret" aria-hidden="true"></span>
+                </button>
+                <div class="nav-submenu" id="nav-submenu-vacios">
+                  <a class="nav-link" href="{{ url_for('vacios_web.index') }}">Operación y productividad</a>
+                  {% if can_web('clasificacion_vacios', 'crear') %}<a class="nav-link" href="{{ url_for('vacios_web.plan') }}">Planificar y asignar operarios</a>{% endif %}
+                  <a class="nav-link" href="{{ url_for('vacios_web.reasons') }}">Motivos de pausa</a>
+                </div>
+              </div>
+            {% endif %}
+
+            {% if can_web('validacion_carga') %}
+              <div class="nav-group" data-collapsible="1">
+                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-validacion-carga">
+                  <span class="nav-toggle-label">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 3h14v12H1zM15 7h4l3 4v4h-7"/><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/></svg>
+                    <span class="nav-label">Validación de carga</span>
+                  </span>
+                  <span class="nav-caret" aria-hidden="true"></span>
+                </button>
+                <div class="nav-submenu" id="nav-submenu-validacion-carga">
+                  <a class="nav-link" href="{{ url_for('carga_web.index') }}">Consultar validaciones</a>
+                  <div class="nav-module-heading">Configurar</div>
+                  <a class="nav-link" href="{{ url_for('carga_web.catalogs') }}#camiones">Camiones y vehículos</a>
+                  <a class="nav-link" href="{{ url_for('carga_web.catalogs') }}#horarios">Horarios de validación</a>
+                  <a class="nav-link" href="{{ url_for('carga_web.catalogs') }}#puestos">Puestos habilitados</a>
+                </div>
+              </div>
+            {% endif %}
+
+            {% if (can_web("empleados") or can_web("legajos")) or (can_web("comunicados") or can_web("configuracion")) or (can_web("pedidos_empleados")) or (can_web("reintegros")) %}<div class="nav-label nav-section-label">Personal</div>{% endif %}
 
             {% if can_web("empleados") or can_web("legajos") %}
               <div class="nav-group" data-collapsible="1">
@@ -246,21 +290,40 @@
               </div>
             {% endif %}
 
-            {% if can_web('validacion_carga') %}
+            {#- Seguridad e Higiene (EPP y comportamientos seguros), ropa, EPP y reportes de seguridad. #}
+            {% if can_web('seguridad_higiene') or can_web('epp') %}<div class="nav-label nav-section-label">Seguridad e Higiene</div>{% endif %}
+            {% if can_web('seguridad_higiene') or can_web('epp') %}
               <div class="nav-group" data-collapsible="1">
-                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-validacion-carga">
+                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-seguridad-higiene">
                   <span class="nav-toggle-label">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 3h14v12H1zM15 7h4l3 4v4h-7"/><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/></svg>
-                    <span class="nav-label">Validación de carga</span>
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg>
+                    <span class="nav-label">Seguridad e Higiene</span>
                   </span>
                   <span class="nav-caret" aria-hidden="true"></span>
                 </button>
-                <div class="nav-submenu" id="nav-submenu-validacion-carga">
-                  <a class="nav-link" href="{{ url_for('carga_web.index') }}">Consultar validaciones</a>
+                <div class="nav-submenu" id="nav-submenu-seguridad-higiene">
+                  {% if can_web('epp') %}
+                  <div class="nav-module-heading">Ropa y EPP</div>
+                  <a class="nav-link" href="/epp/">Pedidos y entregas</a>
+                  {% if can_web('epp','editar') %}<a class="nav-link" href="/epp/talles">Talles del personal</a>{% endif %}
+                  <a class="nav-link" href="/epp/reporte">Entregas anuales</a>
+                  {% endif %}
+                  {% if can_web('seguridad_higiene') %}
+                  <div class="nav-module-heading">Comportamientos seguros / inseguros</div>
+                  <a class="nav-link" href="{{ url_for('seguridad_web.dashboard') }}">Tablero de seguridad</a>
+                  <a class="nav-link" href="{{ url_for('seguridad_web.index') }}">Consultar reportes</a>
+                  {% if can_web('seguridad_higiene', 'crear') %}<a class="nav-link" href="{{ url_for('seguridad_web.create') }}">Nuevo reporte</a>{% endif %}
+                  <a class="nav-link" href="{{ url_for('seguridad_web.ranking') }}">Estadísticas y rankings</a>
+                  <a class="nav-link" href="{{ url_for('seguridad_web.safety_champion') }}">Campeón de la Seguridad</a>
+                  {% endif %}
+                  {#- Configuracion de los dos modulos, al final. -#}
                   <div class="nav-module-heading">Configurar</div>
-                  <a class="nav-link" href="{{ url_for('carga_web.catalogs') }}#camiones">Camiones y vehículos</a>
-                  <a class="nav-link" href="{{ url_for('carga_web.catalogs') }}#horarios">Horarios de validación</a>
-                  <a class="nav-link" href="{{ url_for('carga_web.catalogs') }}#puestos">Puestos habilitados</a>
+                  {% if can_web('epp') and can_web('epp_responsables','editar') %}<a class="nav-link" href="/epp/catalogo">Artículos y talles de EPP</a><a class="nav-link" href="/epp/categorias">Categorías de ropa y EPP</a>{% endif %}
+                  {% if can_web('seguridad_higiene') %}
+                  <a class="nav-link" href="{{ url_for('seguridad_web.catalogs') }}">Catálogos de seguridad</a>
+                  <a class="nav-link" href="{{ url_for('seguridad_web.external_people') }}">Personas externas</a>
+                  {% if can_web('seguridad_higiene', 'crear') %}<a class="nav-link" href="{{ url_for('seguridad_web.imports') }}">Importar histórico</a>{% endif %}
+                  {% endif %}
                 </div>
               </div>
             {% endif %}
@@ -475,67 +538,6 @@
               </div>
             {% endif %}
 
-            {#- Seguridad e Higiene (EPP y comportamientos seguros), separado y al final del menu. #}
-            {% if can_web('seguridad_higiene') or can_web('epp') %}<div class="nav-label nav-section-label">Seguridad e Higiene</div>{% endif %}
-            {% if can_web('seguridad_higiene') or can_web('epp') %}
-              <div class="nav-group" data-collapsible="1">
-                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-seguridad-higiene">
-                  <span class="nav-toggle-label">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg>
-                    <span class="nav-label">Seguridad e Higiene</span>
-                  </span>
-                  <span class="nav-caret" aria-hidden="true"></span>
-                </button>
-                <div class="nav-submenu" id="nav-submenu-seguridad-higiene">
-                  {% if can_web('epp') %}
-                  <div class="nav-module-heading">Ropa y EPP</div>
-                  <a class="nav-link" href="/epp/">Pedidos y entregas</a>
-                  {% if can_web('epp','editar') %}<a class="nav-link" href="/epp/talles">Talles del personal</a>{% endif %}
-                  <a class="nav-link" href="/epp/reporte">Entregas anuales</a>
-                  {% endif %}
-                  {% if can_web('seguridad_higiene') %}
-                  <div class="nav-module-heading">Comportamientos seguros / inseguros</div>
-                  <a class="nav-link" href="{{ url_for('seguridad_web.dashboard') }}">Tablero de seguridad</a>
-                  <a class="nav-link" href="{{ url_for('seguridad_web.index') }}">Consultar reportes</a>
-                  {% if can_web('seguridad_higiene', 'crear') %}<a class="nav-link" href="{{ url_for('seguridad_web.create') }}">Nuevo reporte</a>{% endif %}
-                  <a class="nav-link" href="{{ url_for('seguridad_web.ranking') }}">Estadísticas y rankings</a>
-                  <a class="nav-link" href="{{ url_for('seguridad_web.safety_champion') }}">Campeón de la Seguridad</a>
-                  {% endif %}
-                  {#- Configuracion de los dos modulos, al final. -#}
-                  <div class="nav-module-heading">Configurar</div>
-                  {% if can_web('epp') and can_web('epp_responsables','editar') %}<a class="nav-link" href="/epp/catalogo">Artículos y talles de EPP</a><a class="nav-link" href="/epp/categorias">Categorías de ropa y EPP</a>{% endif %}
-                  {% if can_web('seguridad_higiene') %}
-                  <a class="nav-link" href="{{ url_for('seguridad_web.catalogs') }}">Catálogos de seguridad</a>
-                  <a class="nav-link" href="{{ url_for('seguridad_web.external_people') }}">Personas externas</a>
-                  {% if can_web('seguridad_higiene', 'crear') %}<a class="nav-link" href="{{ url_for('seguridad_web.imports') }}">Importar histórico</a>{% endif %}
-                  {% endif %}
-                </div>
-              </div>
-            {% endif %}
-            {% if can_web('clasificacion_vacios') or can_web('tareas_diarias') %}
-              <div class="nav-label nav-section-label">Almacén</div>
-            {% endif %}
-            {% if can_web('clasificacion_vacios') %}
-              <div class="nav-group" data-collapsible="1">
-                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-vacios">
-                  <span class="nav-toggle-label">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M4 18h16M5 4h6v10H5zM13 4h6v10h-6zM6 18v3M18 18v3"/></svg>
-                    <span class="nav-label">Clasificación de vacíos</span>
-                  </span><span class="nav-caret" aria-hidden="true"></span>
-                </button>
-                <div class="nav-submenu" id="nav-submenu-vacios">
-                  <a class="nav-link" href="{{ url_for('vacios_web.index') }}">Operación y productividad</a>
-                  {% if can_web('clasificacion_vacios', 'crear') %}<a class="nav-link" href="{{ url_for('vacios_web.plan') }}">Planificar y asignar operarios</a>{% endif %}
-                  <a class="nav-link" href="{{ url_for('vacios_web.reasons') }}">Motivos de pausa</a>
-                </div>
-              </div>
-            {% endif %}
-            {% if can_web('tareas_diarias') %}
-              <div class="nav-group" data-collapsible="1">
-                <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-submenu-tareas-diarias"><span class="nav-toggle-label"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4M16 2v4M4 10h16m-12 5 2 2 5-4"/></svg><span class="nav-label">Tareas diarias</span></span><span class="nav-caret" aria-hidden="true"></span></button>
-                <div class="nav-submenu" id="nav-submenu-tareas-diarias"><a class="nav-link" href="{{ url_for('tareas_web.index') }}">Seguimiento y productividad</a>{% if can_web('tareas_diarias','crear') %}<a class="nav-link" href="{{ url_for('tareas_web.planner') }}">Planificador semanal</a>{% endif %}<a class="nav-link" href="{{ url_for('tareas_web.catalog') }}">Catálogo de tareas</a></div>
-              </div>
-            {% endif %}
           </nav>
 
           <a class="logout-link" href="/logout">
