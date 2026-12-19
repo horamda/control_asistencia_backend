@@ -1,3 +1,12 @@
+## 1.65.0 — 2026-12-19
+
+- Tareas diarias: lunes a sábado, sin domingos nuevos y sin fecha de fin. Se repiten aunque el plan no active la repetición de otras frecuencias.
+- El scheduler genera la semana actual y siguiente sin sobrescribir semanas guardadas; conserva horarios y evita duplicados. Los días elegidos como excepción solo afectan esa semana.
+- Filas nuevas sin días: se usan los días laborables restantes. Las filas antiguas vacías se completan en el planificador y requieren guardar para aplicar a esa semana.
+- Para detener la continuidad diaria, quitar la fila del último plan y guardar; anular una ejecución no detiene la serie. Se preservan historial y domingos antiguos.
+- Mobile: sin cambios en endpoints, estados ni JSON. Una tarjeta por ejecución; no calcular ni crear tareas futuras en Flutter. Ver [contrato](tareas_diarias_mobile.md#repetición-diaria-sin-fecha-de-fin-1650).
+- Planificador web en tarjetas con semana completa y horarios desplegables. Sin migración de base de datos.
+
 ## 1.64.0 — 2026-12-16
 
 - Planificador con disponibles por tipo y cantidades por operario/tipo: una asignación independiente por casilla positiva.

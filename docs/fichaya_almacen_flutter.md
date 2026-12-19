@@ -1,6 +1,12 @@
 # FichaYA — entrega del módulo Almacén a Flutter
 
-Contrato **1.64.0**, 16/12/2026. Backend y panel implementados; **Flutter pendiente de implementar**. Este documento reúne el alcance de la entrega. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
+Contrato **1.65.0**, 19/12/2026. Este documento reúne el alcance de la integración. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
+
+## Diarias de lunes a sábado sin fecha de fin (1.65.0)
+
+El backend mantiene la repetición diaria automáticamente, independiente de la casilla que repite otras frecuencias. Genera la semana actual y siguiente, conserva semanas guardadas y excluye domingos nuevos. No se generan fechas pasadas; los domingos históricos siguen visibles. Los días modificados son excepciones de esa semana. Para detener la continuidad se quita la fila del último plan, no se anula una sola ejecución.
+
+Flutter no necesita nuevos campos ni endpoints: consulta las asignaciones concretas, conserva una tarjeta por `(modulo,id)` y muestra `hora_programada`. No calcula recurrencias ni descarta registros según el día de la semana. Dos horarios diarios equivalen a 12 ejecuciones en una semana completa; cada una tiene su estado, evidencia y revisión. Los filtros y la paginación pueden mostrar solo una parte de ellas. Ver [reglas y verificación](tareas_diarias_mobile.md#repetición-diaria-sin-fecha-de-fin-1650).
 
 ## Responsabilidades
 

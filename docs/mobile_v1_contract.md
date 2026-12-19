@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.64.0
+Version de contrato: 1.65.0
+
+- **Tareas diarias sin fecha de fin (1.65.0, 19/12/2026):** se programan de lunes a sábado y continúan automáticamente, sin activar la repetición de otras frecuencias. Flutter consume las ejecuciones concretas del servidor; no genera recurrencias ni descarta registros históricos de domingos. No cambian endpoints ni campos JSON. Ver [contrato de tareas](tareas_diarias_mobile.md#repetición-diaria-sin-fecha-de-fin-1650).
 
 - **Planificación de vacíos por tipo (1.64.0):** supervisor define cantidad/tipo/operario. Cada combinación genera otra asignación con `modo_registro:por_tipo` y `tipo_fijado:true`. Iniciar sin selección; finalizar sin desglose. La bandeja agrega tipo y cantidad para mostrar tarjetas independientes. Flujo anterior solo para registros anteriores. Ver [contrato vigente](vacios_mobile.md).
 

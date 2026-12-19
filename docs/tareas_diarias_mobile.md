@@ -1,4 +1,16 @@
-# Tareas diarias — contrato 1.64.0
+# Tareas diarias — contrato 1.65.0
+
+## Repetición diaria sin fecha de fin (1.65.0)
+
+Actualización del 19/12/2026. Una tarea diaria continúa de **lunes a sábado**, sin fecha de fin, mientras su fila permanezca activa en la última planificación. No depende de la casilla de repetición del plan: esa opción controla las otras frecuencias. Cada horario genera una ejecución independiente; por ejemplo, `12:00` y `19:00` generan 12 ejecuciones en una semana completa. Sin horario se generan seis.
+
+El servidor genera progresivamente la semana actual y la siguiente, no infinitas filas de una vez. No reemplaza semanas guardadas, no crea fechas pasadas ni reactiva anuladas. Los cambios de días son excepciones de esa semana; la siguiente vuelve a lunes-sábado. Los registros históricos de domingos se conservan. Una fila nueva sin días usa los días laborables restantes; una fila antigua vacía se completa al abrir el planificador y requiere guardar para aplicar a esa semana.
+
+**Detener la continuidad:** quitar la fila del último plan guardado y guardar la semana. Las cancelaciones pendientes requieren motivo. Si hay ejecuciones iniciadas o revisadas, se gestionan individualmente desde el detalle y se conserva su historial. Anular una ejecución no detiene las semanas siguientes. Desactivar el catálogo o dar de baja/trasladar al empleado impide copiar nuevas asignaciones, pero no anula las existentes.
+
+**Contrato mobile compatible:** no cambian rutas, estados, campos JSON ni solicitudes. Flutter sigue consumiendo `/asignaciones`, `/bandeja` y el detalle; no debe calcular recurrencias, crear ejecuciones locales ni filtrar domingos históricos. Mantener una tarjeta por `(modulo,id)` y los horarios recibidos. No inferir que una serie terminó porque una consulta paginada o acotada por fecha no trae tareas futuras. La periodicidad no agrega un campo `repetir` al contrato de ejecución.
+
+Verificación Flutter: dos horarios del mismo día deben mostrarse y ejecutarse por separado; una anulación afecta solo su ID; al refrescar se incorporan las nuevas semanas generadas por el servidor. No requiere migración ni actualización del APK para consumir estas asignaciones.
 
 ## Avisos operativos (actualización 17/12/2026)
 
@@ -60,7 +72,7 @@ Menú **Almacén → Tareas diarias**: seguimiento, planificador semanal y catá
 
 El catálogo permite crear, editar y desactivar tareas, instrucciones, prioridad, unidad de producción opcional y foto obligatoria. Desactivar conserva el historial. Frecuencias:
 
-- Diaria: marcar los días de trabajo deseados.
+- Diaria: lunes a sábado por defecto, con continuidad automática sin fecha de fin. Los cambios de días son excepciones de la semana.
 - Semanal: un día por fila y semana.
 - Quincenal: cada 15 días desde la referencia, trasladando domingos al lunes siguiente.
 - Mensual: elegir día del mes; si no existe, se utiliza el último día del mes.
@@ -68,7 +80,7 @@ El catálogo permite crear, editar y desactivar tareas, instrucciones, prioridad
 
 Cada fila del plan identifica empleado, tarea, horarios, lugar y cantidad opcional por ejecución. Cada día marcado genera una asignación independiente por horario, o una sola sin horario, siempre con ID propio. Se permiten varias filas y tareas por empleado/día. Guardar nuevamente no duplica registros. No se crean asignaciones en fechas pasadas ni se reactivan anuladas. Quitar un día u horario anula las ejecuciones pendientes afectadas con motivo obligatorio; las iniciadas o revisadas conservan su registro y se anulan individualmente desde el detalle, salvo las aprobadas. Los cambios usan revisión optimista: si otra persona guardó, recargar.
 
-La opción repetir genera la semana actual y la siguiente desde la última planificación, mediante el proceso existente `scripts/run_scheduler.py`. No reemplaza semanas ya guardadas. Para detenerla, desmarcar repetir en la última semana generada; revisar también las asignaciones futuras ya creadas. Copiar semana anterior prepara una propuesta que se confirma al guardar. Las copias excluyen empleados inactivos o trasladados y tareas inactivas. Las tareas mensuales se ubican en su fecha correspondiente; una semana sin esa fecha conserva la fila sin asignaciones.
+El proceso `scripts/run_scheduler.py` genera la semana actual y la siguiente desde la última planificación. Las diarias continúan automáticamente; la opción repetir habilita también las otras frecuencias. No reemplaza semanas ya guardadas. Para detener una diaria, quitar su fila del último plan; para otras frecuencias, desmarcar repetir. Revisar las asignaciones futuras ya creadas. Copiar semana anterior prepara una propuesta que se confirma al guardar. Las copias excluyen empleados inactivos o trasladados y tareas inactivas. Las tareas mensuales se ubican en su fecha correspondiente; una semana sin esa fecha conserva la fila sin asignaciones.
 
 Tablas `td_catalogo`, `td_planes`, `td_filas`, `td_asignaciones`, `td_pausas`, `td_evidencias`, `td_fotos`, `td_auditoria`. Fotografías privadas en DB; no hay enlaces públicos. Se conservan instrucciones, nombre y requisitos de cada asignación, tiempos, pausas, resultados, revisiones y evidencias por intento.
 
@@ -118,19 +130,3 @@ JSON sin fotos o multipart con campos de texto y hasta 5 archivos bajo `fotos`, 
 Tipo `tarea_diaria`, datos `asignacion_id`, `ruta:/tareas/{id}`, `accion`. Se persiste en la bandeja de notificaciones y se encola push cuando está habilitado: asignación, actualización, cancelación, aprobación y devolución. Flutter debe reconocer el tipo y consultar el detalle; recibir un aviso no inicia la tarea.
 
 Aplicar `scripts/migrate_20261215_03_tareas_diarias.py` antes de desplegar: la exclusión de actividad de vacíos consulta también las tablas de tareas. El bootstrap registra esta migración y sus dependencias. Mantener activo el proceso scheduler para repetición semanal. La migración crea cuatro tareas de ejemplo por empresa; no asigna trabajo a empleados reales.
-
-## Daily recurrence (December 2026)
-
-Daily rows continue without an end date even when `td_planes.repetir` is false.
-That flag controls recurrence of other frequencies. The scheduler creates the
-current and following week only, using Monday through Saturday and preserving
-row hours. Existing saved weeks are never overwritten. Explicit day selections
-are exceptions for that week; subsequent daily weeks return to Monday-Saturday.
-New daily rows with no days default to the remaining working days. Past dates
-are not created. Existing Sunday records are preserved, but no new daily Sunday
-assignments are allowed. Removing the row from the latest saved plan stops its
-continuation; pending cancellations still require a reason.
-
-The planner displays cards with the whole week and collapsible time editors.
-Previously empty rows are completed in the UI and require saving to apply to the
-selected week. No production history or existing plans are rewritten at deploy.
