@@ -50,6 +50,38 @@ def tasks():
         return repo.all_rows(c, 'SELECT * FROM td_asignaciones ORDER BY id')
 
 
+def test_daily_defaults_and_continues_without_repeating_other_frequencies(daily_db, monkeypatch):
+    daily = catalog(horarios=['12:00', '19:00'])
+    weekly = catalog('semanal')
+    s.save_week(1, 99, 1, '2026-12-14', 0, [row(daily, []), row(weekly, [2])], False)
+    initial = s.week_detail(1, 1, '2026-12-14')
+    assert initial['filas'][0]['dias'] == [1, 2, 3, 4, 5]
+    assert len(initial['filas'][0]['registros']) == 10
+    s.generate_recurring()
+    future = s.week_detail(1, 1, '2026-12-21')
+    assert len(future['filas']) == 1
+    assert future['plan']['repetir'] == 0
+    assert future['filas'][0]['dias'] == list(range(6))
+    assert len(future['filas'][0]['registros']) == 12
+    before = len(tasks())
+    s.generate_recurring()
+    assert len(tasks()) == before
+    monkeypatch.setattr(s, 'now_local', lambda: datetime(2027, 1, 4, 8))
+    s.generate_recurring()
+    assert len(s.week_detail(1, 1, '2027-01-04')['filas'][0]['registros']) == 12
+    assert all(t['fecha'].weekday() != 6 for t in tasks())
+
+
+def test_daily_repetition_stops_when_latest_plan_removes_row(daily_db, monkeypatch):
+    s.save_week(1, 99, 1, '2026-12-14', 0, [row(catalog(), [])])
+    s.generate_recurring()
+    future = s.week_detail(1, 1, '2026-12-21')
+    s.save_week(1, 99, 1, '2026-12-21', future['revision'], [], cancellation_reason='Fin de asignacion')
+    monkeypatch.setattr(s, 'now_local', lambda: datetime(2026, 12, 21, 8))
+    s.generate_recurring()
+    assert s.week_detail(1, 1, '2026-12-28')['plan'] is None
+
+
 def test_catalog_frequency_and_history(daily_db):
     tid = catalog('mensual')
     with repo.transaction() as c:
@@ -554,7 +586,7 @@ def test_schedule_overrides_split_employees_and_repeat_preserves_hours(daily_db,
     s.generate_recurring()
     copied=s.week_detail(1,1,'2026-12-21')
     assert [r['horarios'] for r in copied['filas']]==[['10:00','18:00'],['15:00']]
-    assert sum(len(r['registros']) for r in copied['filas'])==3
+    assert sum(len(r['registros']) for r in copied['filas'])==18
 
 
 def test_change_pending_time_cancels_old_with_reason_and_started_is_protected(daily_db):

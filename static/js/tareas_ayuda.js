@@ -2,7 +2,7 @@
   const cycle = (months, example) =>
     `Se repite cada ${months} meses desde la fecha de referencia. ${example} Si el día no existe, se usa el último del mes.`;
   const help = {
-    diaria: 'Marcá todos los días en que se realiza la tarea. Por ejemplo, de lunes a viernes. Podés indicar varios horarios por día.',
+    diaria: 'Se realiza de lunes a sábado, sin domingos, y se repite sin fecha de fin. Cada horario genera una ejecución. Los cambios de días son excepciones de esa semana.',
     semanal: 'Marcá un solo día por fila. Para hacerla todos los lunes a las 08:00, marcá el lunes y agregá ese horario.',
     quincenal: 'Se realiza cada 15 días desde la fecha de referencia. Por ejemplo, el 1 y el 16 de abril de 2027. Si cae domingo, pasa al lunes sin mover las fechas siguientes.',
     mensual: 'Elegí un día del 1 al 31. Por ejemplo, el 15 de cada mes. Si elegís el 31, en abril se realiza el 30 y en febrero el 28 o 29.',
@@ -26,7 +26,7 @@
     tip.id = 'td-help-' + ++id;
     tip.setAttribute('role', 'tooltip');
     tip.setAttribute('popover', 'manual');
-    tip.textContent = help[kind] + ' Para continuar en semanas futuras, activá la repetición automática del plan completo de la sucursal. Las semanas ya guardadas se conservan.';
+    tip.textContent = help[kind] + (kind === 'diaria' ? '' : ' Para continuar en semanas futuras, activá la repetición automática del plan completo de la sucursal. Las semanas ya guardadas se conservan.');
     button.setAttribute('aria-describedby', tip.id);
     wrap.append(button, tip);
     host.append(wrap);

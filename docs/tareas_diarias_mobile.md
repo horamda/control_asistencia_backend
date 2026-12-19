@@ -118,3 +118,19 @@ JSON sin fotos o multipart con campos de texto y hasta 5 archivos bajo `fotos`, 
 Tipo `tarea_diaria`, datos `asignacion_id`, `ruta:/tareas/{id}`, `accion`. Se persiste en la bandeja de notificaciones y se encola push cuando está habilitado: asignación, actualización, cancelación, aprobación y devolución. Flutter debe reconocer el tipo y consultar el detalle; recibir un aviso no inicia la tarea.
 
 Aplicar `scripts/migrate_20261215_03_tareas_diarias.py` antes de desplegar: la exclusión de actividad de vacíos consulta también las tablas de tareas. El bootstrap registra esta migración y sus dependencias. Mantener activo el proceso scheduler para repetición semanal. La migración crea cuatro tareas de ejemplo por empresa; no asigna trabajo a empleados reales.
+
+## Daily recurrence (December 2026)
+
+Daily rows continue without an end date even when `td_planes.repetir` is false.
+That flag controls recurrence of other frequencies. The scheduler creates the
+current and following week only, using Monday through Saturday and preserving
+row hours. Existing saved weeks are never overwritten. Explicit day selections
+are exceptions for that week; subsequent daily weeks return to Monday-Saturday.
+New daily rows with no days default to the remaining working days. Past dates
+are not created. Existing Sunday records are preserved, but no new daily Sunday
+assignments are allowed. Removing the row from the latest saved plan stops its
+continuation; pending cancellations still require a reason.
+
+The planner displays cards with the whole week and collapsible time editors.
+Previously empty rows are completed in the UI and require saving to apply to the
+selected week. No production history or existing plans are rewritten at deploy.

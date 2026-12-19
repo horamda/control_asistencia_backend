@@ -47,22 +47,28 @@
     data.tareas.filter(t => t.activo || t.id === row.catalogo_id).forEach(t => task.append(element('option', t.nombre, {value:t.id})));
     task.value = row.catalogo_id || '';
     if (row.id) { employee.disabled = true; task.disabled = true; }
-    const employeeCell = element('td', null); employeeCell.append(employee); tr.append(employeeCell);
-    const taskCell = element('td', null); const frequency = element('small',''); taskCell.append(task,frequency); tr.append(taskCell);
-    const hoursHost = element('div', null, {class:'td-hours-editor'}); taskCell.append(hoursHost);
+    const employeeCell = element('td', null, {'data-label':'Empleado'}); employeeCell.append(employee); tr.append(employeeCell);
+    const taskCell = element('td', null, {'data-label':'Tarea y horarios'}); const frequency = element('small',''); taskCell.append(task,frequency); tr.append(taskCell);
+    const hoursDetails = element('details', null, {class:'td-hours-details'});
+    const hoursSummary = element('summary', 'Horarios'); hoursDetails.append(hoursSummary);
+    const hoursHost = element('div', null, {class:'td-hours-editor'}); hoursDetails.append(hoursHost); taskCell.append(hoursDetails);
+    function showHours(values) { hoursSummary.textContent = (values.length ? values.join(' · ') : 'Sin horario fijo') + ' · Editar'; }
+    showHours(row.horarios || []);
     const activeRecords = (row.registros || []).filter(record => !['pendiente','cancelada'].includes(record.estado));
     const hoursEditor = window.FichaYaHorarios.create(hoursHost, {
-      value:row.horarios || [], onChange:count,
+      value:row.horarios || [], onChange:values => { showHours(values); count(); },
       locked:activeRecords.map(record => record.hora_programada).filter(Boolean),
       disabled:activeRecords.some(record => !record.hora_programada)
     });
     const location = element('input', null, {type:'text', maxlength:'200', placeholder:'Lugar', 'aria-label':'Lugar'}); location.value = row.lugar || '';
     const amount = element('input', null, {type:'number', min:'1', max:'1000000', placeholder:'Cantidad', 'aria-label':'Cantidad'}); amount.value = row.cantidad || '';
     const unit = element('small','');
-    const scopeCell = element('td', null, {class:'td-row-fields'}); scopeCell.append(location,amount,unit); tr.append(scopeCell);
+    const scopeCell = element('td', null, {class:'td-row-fields', 'data-label':'Lugar / cantidad'}); scopeCell.append(location,amount,unit); tr.append(scopeCell);
     const checks = [];
     for (let i = 0; i < 7; i++) {
       const cell = element('td', null);
+      cell.dataset.day = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][i];
+      if (i === 6) cell.classList.add('td-sunday');
       const check = element('input', null, {type:'checkbox', 'aria-label':`Asignar para ${dayDate(i)}`});
       check.checked = (row.dias || []).includes(i);
       const records = (row.registros || []).filter(r => r.dia === i);
@@ -89,6 +95,7 @@
       const kind = row.frecuencia || catalog?.frecuencia;
       const allowed = (row.id ? row.dias_habilitados : catalog?.dias_habilitados) || [];
       frequency.textContent = (row.id ? row.periodicidad_descripcion : catalog?.periodicidad_descripcion) || '';
+      if (kind === 'diaria') frequency.textContent = 'Lunes a sábado · Repetición sin fecha de fin';
       if (catalog && !['diaria', 'semanal'].includes(kind) && !allowed.length) frequency.textContent += ' · No corresponde esta semana';
       if (kind) window.FichaYaAyuda(frequency, kind);
       const rowUnit = Object.hasOwn(row, 'unidad') ? row.unidad : catalog?.unidad;
@@ -96,7 +103,7 @@
       amount.hidden = !rowUnit;
       if (!rowUnit) amount.value = '';
       checks.forEach((check,i) => {
-        const notAllowed = !allowed.includes(i);
+        const notAllowed = !allowed.includes(i) && !(row.id && (row.dias || []).includes(i));
         check.disabled = check.dataset.locked === '1' || (dayDate(i) < data.hoy && !check.checked) || notAllowed;
         if (notAllowed && check.dataset.locked !== '1') check.checked = false;
       });
@@ -105,12 +112,19 @@
     task.addEventListener('change', () => {
       const catalog = tasks.get(task.value);
       hoursEditor.set(catalog?.horarios || []);
-      checks.forEach((check,i) => { check.checked = catalog && !['diaria','semanal'].includes(catalog.frecuencia)
+      showHours(catalog?.horarios || []);
+      checks.forEach((check,i) => { check.checked = catalog && catalog.frecuencia !== 'semanal'
+        && (catalog.frecuencia !== 'diaria' || i < 6)
         && catalog.dias_habilitados.includes(i) && dayDate(i) >= data.hoy; });
       refresh();
     });
     tr.getValue = () => ({clave:tr.dataset.key, empleado_id:employee.value, catalogo_id:task.value,
       lugar:location.value, cantidad:amount.value, horarios:hoursEditor.get(), dias:checks.flatMap((check,i) => check.checked ? [i] : [])});
+    // Previously saved empty daily rows become visible working-day assignments
+    // when the operator next saves; never create past occurrences.
+    if ((row.frecuencia || tasks.get(task.value)?.frecuencia) === 'diaria' && !(row.dias || []).length && !(row.registros || []).length) {
+      checks.forEach((check,i) => { check.checked = i < 6 && dayDate(i) >= data.hoy; });
+    }
     body.append(tr); refresh();
   }
   data.filas.forEach(add);

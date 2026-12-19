@@ -108,7 +108,9 @@ def monthly_days(week, month_day):
 def period_days(week, frequency, month_day=None, reference=None):
     """Días habilitados de la semana; la quincena conserva el ciclo al mover un domingo."""
     week = monday(week)
-    if frequency in ('diaria', 'semanal'):
+    if frequency == 'diaria':
+        return list(range(6))
+    if frequency == 'semanal':
         return list(range(7))
     if frequency == 'mensual':
         return monthly_days(week, month_day)
@@ -291,6 +293,10 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
                 raise Error('Seleccione empleados activos de la sucursal y tareas habilitadas.')
             if row['horarios'] is None:
                 row['horarios'] = parse_hours(old['horarios'] if old else catalog['horarios'])
+            # A new daily assignment without an explicit selection starts on the
+            # remaining working days. Explicit selections remain valid exceptions.
+            if not old and catalog['frecuencia'] == 'diaria' and not row['dias']:
+                row['dias'] = [d for d in range(6) if week + timedelta(days=d) >= now_local().date()]
             occurrence_count += len(row['dias']) * max(1, len(row['horarios']))
             if occurrence_count > 2000:
                 raise Error('La semana admite hasta 2000 ejecuciones. Reduzca filas, días u horarios.')
@@ -300,7 +306,10 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
             reference = old['fecha_referencia'] if old else catalog['fecha_referencia']
             if frequency == 'semanal' and len(row['dias']) > 1:
                 raise Error(f"{catalog['nombre']}: una tarea semanal se marca una sola vez por fila.")
-            if any(d not in period_days(week, frequency, month_day, reference) for d in row['dias']):
+            allowed_days = period_days(week, frequency, month_day, reference)
+            if old and frequency == 'diaria' and old['dias'] & (1 << 6):
+                allowed_days = [*allowed_days, 6]  # Preserve legacy Sunday records.
+            if any(d not in allowed_days for d in row['dias']):
                 raise Error(f"{catalog['nombre']}: los días marcados no corresponden a su periodicidad.")
             mask = sum(1 << d for d in row['dias'])
             values = dict(dias=mask, lugar=row['lugar'], cantidad=row['cantidad'], horarios=json.dumps(row['horarios']), activo=1)
@@ -327,7 +336,7 @@ def save_week(company, actor, branch, week, revision, rows, repeat=False, *, onl
     return plan['id']
 
 
-def copy_rows(company, branch, source_week, target_week):
+def copy_rows(company, branch, source_week, target_week, *, daily_only=False):
     source = week_detail(company, branch, source_week)
     with repo.transaction(read_only=True) as c:
         employees = {r['id'] for r in repo.all_rows(c, 'SELECT id FROM empleados WHERE empresa_id=%s AND sucursal_id=%s AND activo=1', (company, branch))}
@@ -337,7 +346,9 @@ def copy_rows(company, branch, source_week, target_week):
         catalog = catalogs.get(row['catalogo_id'])
         if row['empleado_id'] not in employees or not catalog:
             continue
-        days = (row['dias'] if catalog['frecuencia'] in ('diaria', 'semanal') else
+        if daily_only and (row['frecuencia'] != 'diaria' or catalog['frecuencia'] != 'diaria'):
+            continue
+        days = (list(range(6)) if catalog['frecuencia'] == 'diaria' else row['dias'] if catalog['frecuencia'] == 'semanal' else
                 period_days(target_week, catalog['frecuencia'], catalog['dia_mes'], catalog['fecha_referencia']))
         if catalog['frecuencia'] == 'semanal':
             days = days[:1]
@@ -353,13 +364,17 @@ def generate_recurring():
     for target in (current, current + timedelta(days=7)):
         with repo.transaction(read_only=True) as c:
             sources = repo.all_rows(c, '''SELECT p.* FROM td_planes p JOIN sucursales s ON s.id=p.sucursal_id AND s.empresa_id=p.empresa_id
-                WHERE p.semana<%s AND p.repetir=1 AND s.activa=1
+                WHERE p.semana<%s AND s.activa=1
+                AND (p.repetir=1 OR EXISTS (SELECT 1 FROM td_filas f
+                    WHERE f.plan_id=p.id AND f.activo=1 AND f.frecuencia='diaria'))
                 AND NOT EXISTS (SELECT 1 FROM td_planes n WHERE n.empresa_id=p.empresa_id AND n.sucursal_id=p.sucursal_id
                     AND n.semana>p.semana AND n.semana<=%s)''', (target, target))
         for source in sources:
             try:
-                rows = copy_rows(source['empresa_id'], source['sucursal_id'], source['semana'], target)
-                save_week(source['empresa_id'], None, source['sucursal_id'], target, 0, rows, True, only_if_missing=True)
+                rows = copy_rows(source['empresa_id'], source['sucursal_id'], source['semana'], target,
+                                 daily_only=not source['repetir'])
+                save_week(source['empresa_id'], None, source['sucursal_id'], target, 0, rows,
+                          bool(source['repetir']), only_if_missing=True)
             except Exception:
                 logging.getLogger(__name__).exception('No se pudo repetir el plan %s para %s', source['id'], target)
 
