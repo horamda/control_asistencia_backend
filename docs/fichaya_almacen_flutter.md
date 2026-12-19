@@ -2,6 +2,10 @@
 
 Contrato **1.65.0**, 19/12/2026. Este documento reúne el alcance de la integración. Los contratos detallados son [Tareas diarias](tareas_diarias_mobile.md), [Clasificación de vacíos](vacios_mobile.md), [Notificaciones](notificaciones_mobile.md) y [Push](push_mobile.md). El [contrato general](mobile_v1_contract.md) y su [changelog](mobile_v1_changelog.md) incorporan esta versión.
 
+## Bandeja operativa
+
+Usar [Pendientes e historial](tareas_diarias_mobile.md#pendientes-e-historial) por módulo. Pendientes muestra siete días desde hoy, más atrasadas y actividades iniciadas. Conservar las páginas cargadas al actualizar los colores de urgencia.
+
 ## Diarias de lunes a sábado sin fecha de fin (1.65.0)
 
 El backend mantiene la repetición diaria automáticamente, independiente de la casilla que repite otras frecuencias. Genera la semana actual y siguiente, conserva semanas guardadas y excluye domingos nuevos. No se generan fechas pasadas; los domingos históricos siguen visibles. Los días modificados son excepciones de esa semana. Para detener la continuidad se quita la fila del último plan, no se anula una sola ejecución.
@@ -47,7 +51,7 @@ Los listados de tareas, sus detalles y la bandeja unificada incluyen `hora_progr
 ]
 ```
 
-Mostrar la hora programada junto al nombre/fecha y separada de los horarios reales. Sin hora, mostrar **Sin horario**. El orden del servidor es fecha descendente, horas ascendentes dentro de cada fecha y sin horario al final. Los totales cuentan ejecuciones. `atrasada` solo indica pendiente/devuelta cuya hora ya pasó; no es un estado ni una sanción automática.
+Mostrar la hora programada junto al nombre/fecha y separada de los horarios reales. Sin hora, mostrar **Sin horario**. Sin vista, el orden del servidor es fecha descendente, horas ascendentes dentro de cada fecha y sin horario al final. Los totales cuentan ejecuciones. `atrasada` solo indica pendiente/devuelta cuya hora ya pasó; no es un estado ni una sanción automática.
 
 El empleado inicia explícitamente; llegar a la hora no inicia el reloj. Se permite comenzar antes de la hora dentro del día asignado, manteniendo la exclusión de una sola actividad activa/pausada entre tareas y vacíos. No se agregan recordatorios automáticos por horario.
 
@@ -73,7 +77,7 @@ Todas las rutas requieren Bearer del empleado activo; los recursos de otro emple
 | GET `/api/v1/mobile/tareas/fotos/{id}` | Imagen JPEG privada |
 | GET `/api/v1/mobile/vacios/fotos/{id}` | Imagen JPEG privada |
 
-`page` empieza en 1, tamaño fijo 30. Tareas y bandeja unificada aceptan `desde`/`hasta` (`YYYY-MM-DD`); el listado de vacíos no filtra por fechas. La bandeja unificada usa por defecto hoy−30 a hoy+14, máximo 366 días de diferencia; devuelve `activa:{id,modulo}` o null, y cada ítem contiene `id,modulo,titulo,fecha,estado,revision,url`. La URL del ítem permite recuperar el detalle correcto.
+`page` empieza en 1, tamaño fijo 30. Tareas y bandeja unificada aceptan `desde`/`hasta` (`YYYY-MM-DD`); el listado de vacíos no filtra por fechas. Sin el parámetro `vista`, la bandeja unificada usa por defecto hoy−30 a hoy+14, máximo 366 días de diferencia; devuelve `activa:{id,modulo}` o null, y cada ítem contiene `id,modulo,titulo,fecha,estado,revision,url`. La URL del ítem permite recuperar el detalle correcto.
 
 `config.habilitado` significa que existen asignaciones actuales o históricas. Refrescar al entrar y al recibir una asignación; no interpretar una bandeja vacía en un rango como falta de habilitación.
 

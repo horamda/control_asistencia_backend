@@ -38,7 +38,7 @@ Listado `/asignaciones`, detalle y `/bandeja` agregan:
 
 Sin horario, `hora_programada` y `programada_at` son null y `atrasada` es false. En la bandeja unificada los registros de vacíos usan estos mismos valores nulos/false; este cambio no agrega horarios a clasificación de vacíos. `atrasada` no es un nuevo estado ni una sanción automática: es un indicador de inicio pendiente. No sustituye `estado`, no mide demora de cierre y no califica como tardía una tarea en curso o finalizada.
 
-Orden: fecha descendente, con las horas de cada día ascendentes y las asignaciones sin horario al final; empate por ID descendente (en la bandeja, módulo y luego ID). El total y la paginación cuentan ejecuciones, no días ni tareas del catálogo. Flutter no debe agrupar como un solo registro varias horas del mismo empleado/tarea/día.
+Orden de /asignaciones y de la bandeja sin vista: fecha descendente, con las horas de cada día ascendentes y las asignaciones sin horario al final; empate por ID descendente (en la bandeja, módulo y luego ID). El total y la paginación cuentan ejecuciones, no días ni tareas del catálogo. Flutter no debe agrupar como un solo registro varias horas del mismo empleado/tarea/día.
 
 El horario es un objetivo: el empleado puede iniciar antes de la hora dentro del día asignado. Sigue prohibido iniciar en una fecha futura o mientras haya otra actividad en curso/pausada, incluso de vacíos. El cronómetro nunca se inicia por llegar la hora. Los recordatorios por horario son opcionales; ver la configuración de avisos operativos. La notificación `tarea_diaria` incluye `hora_programada` como string (`""` si no tiene horario) y el ID específico de la ejecución.
 
@@ -97,7 +97,17 @@ Base `/api/v1/mobile/tareas`. Autenticación Bearer habitual; el servidor determ
 | POST `/asignaciones/{id}/{accion}` | Ejecutar una acción |
 | GET `/fotos/{id}` | JPEG privado del empleado asignado |
 
-La bandeja combina `modulo` (`tareas` o `vacios`), `id`, `titulo`, `fecha`, `estado`, `revision`, `url`. Usar **modulo + id** como identidad; los IDs pueden coincidir. Devuelve `activa:{id,modulo}` o null. Fechas predeterminadas: últimos 30 días hasta los próximos 14; diferencia máxima 366 días. Cada módulo mantiene su contrato de ejecución.
+La bandeja combina `modulo` (`tareas` o `vacios`), `id`, `titulo`, `fecha`, `estado`, `revision`, `url`. Usar **modulo + id** como identidad; los IDs pueden coincidir. Devuelve `activa:{id,modulo}` o null. Sin vista, fechas predeterminadas: últimos 30 días hasta los próximos 14; diferencia máxima 366 días. Cada módulo mantiene su contrato de ejecución.
+
+### Pendientes e historial
+
+Para cada sección, enviar `modulo=tareas` o `modulo=vacios` junto con `vista=pendientes` o `vista=historial`. Ejemplo: `GET /api/v1/mobile/tareas/bandeja?modulo=tareas&vista=pendientes&page=1`.
+
+- Pendientes incluye hoy y los seis días siguientes, vencidas anteriores y actividades iniciadas o pausadas. Primero aparecen las que están en curso, luego las pausadas y después las demás por fecha y hora ascendentes, sin horario al final del día. Las devueltas vuelven a esta vista.
+- Historial ordena por fecha y hora descendentes. Admite `estado=finalizada` (pendiente de revisión), `aprobada` o `cancelada`. Sin fechas explícitas abarca todo el historial.
+- El filtro de fechas acota ambas vistas. El servidor aplica los filtros antes de paginar. `conteos.pendientes` y `conteos.historial` corresponden al módulo y rango, sin filtrar por estado. `total` sí incluye el filtro de estado. Cada página tiene hasta 30 ejecuciones.
+- La app puede marcar como vencida una pendiente sin horario de un día anterior. Es una indicación visual independiente del campo `atrasada`.
+
 
 ## Ejecución y cronómetro
 
