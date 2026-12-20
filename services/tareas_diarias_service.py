@@ -161,7 +161,22 @@ def week_detail(company, branch, week):
         row['dias'] = [i for i in range(7) if row['dias'] & (1 << i)]
         row['registros'] = [{'id': t['id'], 'dia': (t['fecha'] - week).days, 'estado': t['estado'], 'hora_programada': t['hora_programada']}
                             for t in tasks if t['fila_id'] == row['id']]
+    for entry in history:
+        entry['resumen_ui'] = _plan_history_summary(entry.get('datos'))
     return {'plan': plan, 'filas': rows, 'historial': history, 'semana': week, 'revision': plan['revision'] if plan else 0}
+
+
+def _plan_history_summary(raw):
+    """Readable audit metadata; preserve the original audit payload unchanged."""
+    try:
+        payload = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get('despues'), list):
+        return None
+    return {'asignaciones': sum(1 for row in payload['despues']
+                                if isinstance(row, dict) and row.get('activo', True)),
+            'repetir': payload.get('repetir')}
 
 
 def _cancel_assignment(c, task, actor, reason):

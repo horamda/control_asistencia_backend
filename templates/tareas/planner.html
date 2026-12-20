@@ -11,7 +11,21 @@
 <div class="table-responsive td-week-scroll"><table class="td-week"><thead><tr><th>Empleado</th><th>Tarea / periodicidad / horarios</th><th>Lugar / cantidad</th>{% for day in days %}<th>{{ day_names[loop.index0][:3] }}<br><small>{{ day.strftime('%d/%m') }}</small></th>{% endfor %}<th></th></tr></thead><tbody id="td-rows"></tbody></table></div><p id="td-empty" class="cv-muted">Elegí empleado y tarea. Las diarias seleccionan lunes a sábado; los horarios se pueden editar.</p></div>
 <div class="cv-card"><details><summary>Repetición y opciones de la semana</summary><label class="td-repeat"><input type="checkbox" name="repetir" value="1" {% if plan and plan.repetir %}checked{% endif %}> Repetir también las tareas de otras frecuencias</label><p class="cv-muted"><strong>Las diarias se repiten siempre, aunque esta casilla esté desmarcada.</strong> Los cambios de días son excepciones de esta semana. Para detener una diaria, quitá su fila en la última semana planificada y guardá. Las semanas ya guardadas y el historial se conservan.</p></details></div><div class="td-save-bar"><span class="cv-muted">Los cambios se aplican al guardar.</span><div class="actions"><button class="btn" id="td-save">Guardar cambios</button><span id="td-error" role="alert"></span></div></div>
 </form>
-{% if history %}<details class="cv-card"><summary>Historial del plan (últimos 50 cambios)</summary>{% for entry in history %}<p>{{ entry.creado_at }} · {{ entry.actor_tipo }} #{{ entry.actor_id or 'automático' }} · {{ entry.accion }}</p><pre>{{ entry.datos }}</pre>{% endfor %}</details>{% endif %}
+{% if history %}
+<details class="cv-card td-history">
+  <summary>Historial de cambios <span class="cv-muted">({{ history|length }} registros recientes)</span></summary>
+  <ol class="td-history-list">
+  {% for entry in history %}
+    <li>
+      <div class="td-history-heading"><strong>{{ {'guardar': 'Plan guardado', 'crear': 'Plan creado', 'copiar': 'Semana copiada'}.get(entry.accion, entry.accion|replace('_', ' ')|capitalize) }}</strong><time>{{ (entry.creado_at|string)[:16] }}</time></div>
+      <p class="cv-muted">{{ 'Desde la web' if entry.actor_tipo == 'web' else 'Proceso automático' if not entry.actor_id else entry.actor_tipo }}{% if entry.actor_id %} · Usuario #{{ entry.actor_id }}{% endif %}</p>
+      {% if entry.resumen_ui %}<p>{{ entry.resumen_ui.asignaciones }} asignaciones en el plan{% if entry.resumen_ui.repetir is sameas true %} · Repetición de otras frecuencias activada{% elif entry.resumen_ui.repetir is sameas false %} · Repetición de otras frecuencias desactivada{% endif %}.</p>{% endif %}
+      <details class="td-history-technical"><summary>Ver datos técnicos</summary><pre>{{ entry.datos }}</pre></details>
+    </li>
+  {% endfor %}
+  </ol>
+</details>
+{% endif %}
 <script type="application/json" id="td-data">{{ data|tojson }}</script>
 <script src="{{ url_for('static', filename='js/tareas_ayuda.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/tareas_horarios.js') }}" defer></script>
