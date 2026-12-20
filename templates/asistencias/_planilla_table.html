@@ -37,6 +37,9 @@
             </span>
           {% endif %}
         </div>
+        {% if accion == 'egreso' and par.ingreso and par.ingreso_marca_id and marca_id and asistencia_ref %}
+          <a class="planilla-insert-break" href="{{ url_for('asistencias.planilla_insertar_pausa', asistencia_id=asistencia_ref, **filtros) }}">Insertar salida y reingreso</a>
+        {% endif %}
       {% elif agregable %}
         <a class="btn btn-sm btn-ghost planilla-add" href="{{ url_for('asistencias.planilla_marca_agregar', asistencia_id=asistencia_ref, accion=accion, **filtros) }}"
            aria-label="Agregar {{ etiqueta|lower }}">+ Agregar</a>

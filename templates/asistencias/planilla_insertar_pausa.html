@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Insertar salida y reingreso{% endblock %}
+{% block content %}
+<div class="content-stack">
+  <div class="section-head"><div><div class="section-kicker">Corrección de fichadas</div>
+    <h2>Insertar salida y reingreso</h2>
+    <p>Fecha {{ filtros.fecha }} · Tramo #{{ asistencia.id }} · {{ entrada or 'Sin entrada' }} a {{ salida or 'Sin salida' }}</p>
+  </div></div>
+  <p>Completá las dos fichadas que faltan dentro de este tramo. Las horas existentes se conservan y las columnas siguientes se acomodan automáticamente.</p>
+  {% if error %}<div class="errors" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" class="content-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for key,value in filtros.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <input type="hidden" name="entrada_original" value="{{ request.form.get('entrada_original', entrada or '') }}">
+    <input type="hidden" name="salida_original" value="{{ request.form.get('salida_original', salida or '') }}">
+    <div class="form-grid">
+      <div class="row"><label for="break-out">Salida que falta</label><input id="break-out" type="time" name="salida" required value="{{ request.form.get('salida', '') }}"></div>
+      <div class="row"><label for="break-in">Reingreso que falta</label><input id="break-in" type="time" name="reingreso" required value="{{ request.form.get('reingreso', '') }}"></div>
+      <div class="row span-2"><label for="break-reason">Motivo de la corrección</label><textarea id="break-reason" name="motivo" required maxlength="1000" placeholder="Por ejemplo: faltaban las fichadas del almuerzo">{{ request.form.get('motivo', '') }}</textarea></div>
+    </div>
+    <div class="muted-box">Se guardan ambas marcas juntas. El tramo actual queda dividido en dos y se recalculan sus horarios. La corrección conserva el historial y la evidencia original.</div>
+    <div class="actions"><button class="btn" type="submit">Guardar salida y reingreso</button><a class="btn btn-secondary" href="{{ url_for('asistencias.planilla', **filtros) }}">Cancelar</a></div>
+  </form>
+</div>
+{% endblock %}

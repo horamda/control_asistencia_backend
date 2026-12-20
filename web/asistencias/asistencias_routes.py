@@ -21,7 +21,7 @@ from repositories.sucursal_repository import get_all as get_sucursales
 from repositories.sector_repository import get_all as get_sectores
 from repositories.vacaciones_repository import get_periodos_aprobados_export as get_vacaciones_aprobadas_export
 from utils.asistencia import generar_ausentes, generar_ausentes_rango, get_horario_esperado, validar_asistencia
-from services.asistencia_manual_service import save_manual, change_mark, delete_manual
+from services.asistencia_manual_service import save_manual, change_mark, delete_manual, insert_break
 from utils.audit import log_audit
 from web.auth.decorators import has_role, role_required
 from services.export_excel_service import generar_historial_marcas_excel, generar_planilla_fichadas_excel
@@ -747,6 +747,29 @@ def reportes_dias_no_laborables_guardar():
     args = _report_scope_args()
     args["msg"] = "Dias no laborables guardados."
     return redirect(url_for("asistencias.reportes_mensuales", **args))
+
+
+@asistencias_bp.route('/planilla/tramo/<int:asistencia_id>/insertar', methods=['GET', 'POST'])
+@role_required('admin', 'rrhh', 'supervisor')
+def planilla_insertar_pausa(asistencia_id):
+    attendance = get_by_id(asistencia_id)
+    if not attendance:
+        abort(404)
+    filters = {key: request.values.get(key, '') for key in
+               ('empresa_id', 'sucursal_id', 'sector_id', 'jefe_directo_id')}
+    filters['fecha'] = str(attendance['fecha'])[:10]
+    error = None
+    if request.method == 'POST':
+        try:
+            insert_break(asistencia_id, salida=request.form.get('salida'), reingreso=request.form.get('reingreso'),
+                         motivo=request.form.get('motivo'), actor=session.get('user_id'),
+                         expected=(request.form.get('entrada_original'), request.form.get('salida_original')))
+            return redirect(url_for('asistencias.planilla', **filters, msg='Salida y reingreso agregados. Tramos recalculados.'))
+        except ValueError as exc:
+            error = str(exc)
+    return render_template('asistencias/planilla_insertar_pausa.html', asistencia=attendance,
+                           entrada=_to_hhmm(attendance.get('hora_entrada')),
+                           salida=_to_hhmm(attendance.get('hora_salida')), filtros=filters, error=error), (400 if error else 200)
 
 
 @asistencias_bp.route("/planilla/marca/editar/<int:marca_id>", methods=["GET", "POST"])

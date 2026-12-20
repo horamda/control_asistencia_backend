@@ -83,3 +83,4 @@
 #planilla-correction-status:empty{display:none}
 #planilla-correction-status{padding:10px;border:1px solid var(--border);border-radius:8px}
 .planilla-delete-reason{max-width:150px}
+.planilla-daily-page .planilla-insert-break{display:block;font-size:10px;line-height:1.35;margin-top:6px;text-decoration:underline;white-space:normal}

@@ -131,6 +131,51 @@ def change_mark(*, marca_id=None, asistencia_id=None, action='editar', hora=None
         cur.close();db.close()
 
 
+def insert_break(asistencia_id, *, salida, reingreso, motivo, expected, actor=None):
+    """Split one closed interval atomically, preserving its original endpoint marks."""
+    salida, reingreso = _parse_hhmm(salida), _parse_hhmm(reingreso)
+    motivo = (motivo or '').strip()
+    if not motivo or len(motivo) > 1000:
+        raise ValueError('Indique un motivo de hasta 1000 caracteres.')
+    db = get_db(); cur = db.cursor(dictionary=True)
+    try:
+        before, previous = _lock(cur, asistencia_id)
+        if len(previous) != 2 or [m['accion'] for m in previous] != ['ingreso', 'egreso']:
+            raise ValueError('Este tramo no contiene una entrada y una salida únicas. Corrija sus marcas individualmente.')
+        if any(m.get('tipo_marca') not in (None, '', 'jornada') for m in previous):
+            raise ValueError('Este tramo tiene movimientos especiales; requiere revisión individual.')
+        start, end = [_to_hhmm(m['hora']) for m in previous]
+        if (start, end) != expected:
+            raise ValueError('El tramo cambió. Recargue la planilla antes de corregirlo.')
+        if not start < salida < reingreso < end:
+            raise ValueError(f'Las horas deben cumplir: {start} < salida < reingreso < {end}.')
+        cur.execute('''SELECT id FROM asistencia_marcas WHERE empleado_id=%s AND fecha=%s
+                       AND hora>=%s AND hora<=%s AND (asistencia_id IS NULL OR asistencia_id<>%s) FOR UPDATE''',
+                    (before['empleado_id'], before['fecha'], start, end, asistencia_id))
+        if cur.fetchone():
+            cur.fetchall()
+            raise ValueError('Hay otras fichadas dentro del tramo. Recargue y revise los horarios antes de insertar.')
+        new_id = summaries.create(dict(empresa_id=before['empresa_id'], empleado_id=before['empleado_id'],
+            fecha=str(before['fecha'])[:10], hora_entrada=reingreso, estado='ok', observaciones=motivo), _db=db)
+        new_summary = dict(before, id=new_id)
+        _new_mark(db, before, 'egreso', salida, motivo)
+        _new_mark(db, new_summary, 'ingreso', reingreso, motivo)
+        cur.execute('UPDATE asistencia_marcas SET asistencia_id=%s WHERE id=%s', (new_id, previous[1]['id']))
+        summaries.sync_from_asistencia_marcas(asistencia_id, _db=db)
+        summaries.sync_from_asistencia_marcas(new_id, _db=db)
+        after, updated = _lock(cur, asistencia_id)
+        new_after, new_marks = _lock(cur, new_id)
+        _audit(cur, asistencia_id, actor, 'insertar_pausa', {'resumen':before, 'marcas':previous},
+               {'resumen':after, 'marcas':updated, 'nuevo_resumen':new_after, 'nuevas_marcas':new_marks, 'motivo':motivo})
+        db.commit()
+        return new_id
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        cur.close(); db.close()
+
+
 def delete_manual(asistencia_id, *, actor=None):
     db=get_db();cur=db.cursor(dictionary=True)
     try:

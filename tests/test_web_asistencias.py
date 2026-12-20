@@ -835,6 +835,26 @@ def test_planilla_marca_editar_get_ok(monkeypatch):
     assert calls == []
 
 
+def test_insert_break_form_preserves_filters_and_posts_atomic_correction(monkeypatch):
+    client = _build_client(monkeypatch)
+    _login_session(client)
+    monkeypatch.setattr(auth_decorators, 'has_role', lambda *args: True)
+    monkeypatch.setattr(asistencias_routes, 'get_by_id', lambda aid: dict(id=aid, fecha='2026-12-19',
+        hora_entrada='08:29', hora_salida='17:28'))
+    calls = []
+    monkeypatch.setattr(asistencias_routes, 'insert_break', lambda *args, **kwargs: calls.append((args, kwargs)))
+    url = '/asistencias/planilla/tramo/77/insertar?empresa_id=1&sucursal_id=10'
+    response = client.get(url)
+    assert response.status_code == 200
+    assert b'entrada_original' in response.data
+    response = client.post(url, data=dict(salida='12:30', reingreso='13:30', motivo='Faltaba almuerzo',
+        entrada_original='08:29', salida_original='17:28'))
+    assert response.status_code == 302
+    assert 'fecha=2026-12-19' in response.location and 'sucursal_id=10' in response.location
+    assert calls[0][1]['expected'] == ('08:29', '17:28')
+    assert calls[0][1]['actor'] == 99
+
+
 def test_planilla_diaria_muestra_asistencia_manual_sin_marcas(monkeypatch):
     client = _build_client(monkeypatch)
     _login_session(client)

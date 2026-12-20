@@ -256,3 +256,42 @@ def test_identical_times_are_flagged_even_without_minimum_interval():
         {'id': 2, 'hora': '08:00', 'accion': 'egreso'},
     ], 0)
     assert any('misma hora' in message for message in errors)
+
+
+def test_insert_break_preserves_endpoints_and_splits_summaries(attendance_db):
+    db, _ = attendance_db
+    aid = service.save_manual(payload(hora_entrada='08:29', hora_salida='17:28'))
+    original = marks.get_for_export_admin()
+    new_id = service.insert_break(aid, salida='12:30', reingreso='13:30', motivo='Faltaba almuerzo',
+                                 expected=('08:29', '17:28'), actor=99)
+    first, second = summaries.get_by_id(aid), summaries.get_by_id(new_id)
+    assert (first['hora_entrada'], first['hora_salida']) == ('08:29', '12:30')
+    assert (second['hora_entrada'], second['hora_salida']) == ('13:30', '17:28')
+    after = {m['id']: m for m in marks.get_for_export_admin()}
+    assert len(after) == 4
+    for mark in original:
+        for key in ('hora', 'accion', 'metodo', 'foto', 'lat', 'lon'):
+            assert after[mark['id']].get(key) == mark.get(key)
+    with pytest.raises(ValueError):
+        service.insert_break(aid, salida='12:30', reingreso='13:30', motivo='Reintento', expected=('08:29', '17:28'))
+    assert len(marks.get_for_export_admin()) == 4
+
+
+@pytest.mark.parametrize('salida,reingreso', [('07:00','13:30'),('13:30','12:30'),('12:30','18:00')])
+def test_insert_break_rejects_invalid_sequence_without_changes(attendance_db, salida, reingreso):
+    db, _ = attendance_db
+    aid = service.save_manual(payload())
+    with pytest.raises(ValueError):
+        service.insert_break(aid, salida=salida, reingreso=reingreso, motivo='Correccion', expected=('08:00','17:00'))
+    assert len(marks.get_for_export_admin()) == 2
+    assert db.execute('SELECT COUNT(*) FROM asistencias').fetchone()[0] == 1
+
+
+def test_insert_break_rolls_back_both_marks_and_new_summary_if_audit_fails(attendance_db):
+    db, fail = attendance_db
+    aid = service.save_manual(payload())
+    fail['audit'] = True
+    with pytest.raises(RuntimeError):
+        service.insert_break(aid, salida='12:30', reingreso='13:30', motivo='Correccion', expected=('08:00','17:00'))
+    assert len(marks.get_for_export_admin()) == 2
+    assert db.execute('SELECT COUNT(*) FROM asistencias').fetchone()[0] == 1
