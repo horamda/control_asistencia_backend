@@ -16,6 +16,17 @@
     date.setDate(date.getDate() + index);
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
   }
+  function filterRows() {
+    const query = document.getElementById('td-search').value.trim().toLocaleLowerCase();
+    let visible = 0;
+    [...body.children].forEach(tr => {
+      const names = [...tr.querySelectorAll('select')].map(select => select.selectedOptions[0]?.textContent || '').join(' ');
+      tr.hidden = !names.toLocaleLowerCase().includes(query);
+      if (!tr.hidden) visible++;
+    });
+    document.getElementById('td-no-results').hidden = !body.children.length || visible > 0;
+  }
+  document.getElementById('td-search').addEventListener('input', filterRows);
   function count() {
     const current = new Map([...body.children].map(tr => [tr.dataset.key, tr.getValue()]));
     let total = 0;
@@ -26,13 +37,14 @@
         if (!(original?.registros || []).some(record => record.dia === day && (record.hora_programada || null) === hour && record.estado === 'cancelada')) total++;
       }));
     });
-    document.getElementById('td-count').textContent = `${body.children.length} filas · ${total} ejecuciones programadas`;
+    document.getElementById('td-count').textContent = `${body.children.length} asignaciones · ${total} ejecuciones`;
     document.getElementById('td-empty').hidden = body.children.length > 0;
     const cancelling = data.filas.some(original => (original.registros || []).some(record =>
       record.estado === 'pendiente' && (!current.get(original.clave)?.dias.includes(record.dia)
         || !(current.get(original.clave).horarios.length ? current.get(original.clave).horarios : [null]).includes(record.hora_programada || null))));
     document.getElementById('td-cancel-reason').hidden = !cancelling;
     document.getElementById('td-cancel-note').required = cancelling;
+    filterRows();
   }
   function add(row = {}) {
     const tr = document.createElement('tr');
@@ -75,8 +87,13 @@
       const locked = records.some(record => !['pendiente','cancelada'].includes(record.estado));
       check.dataset.locked = locked ? '1' : '0';
       if (locked) cell.classList.add('td-locked');
-      cell.append(check);
-      records.forEach(record => cell.append(element('a',`${record.hora_programada || 'Sin horario'} · #${record.id} · ${record.estado === 'cancelada' ? 'Anulada' : record.estado}`,
+      const dayLabel = element('label', null, {class:'td-day-toggle'});
+      dayLabel.append(check, element('span', cell.dataset.day));
+      cell.append(dayLabel);
+      const recordList = element('details', null, {class:'td-day-records'});
+      recordList.append(element('summary', `${records.length} registros`));
+      if (records.length) cell.append(recordList);
+      records.forEach(record => recordList.append(element('a',`${record.hora_programada || 'Sin horario'} · #${record.id} · ${record.estado === 'cancelada' ? 'Anulada' : record.estado}`,
         {href:`${data.detalle_base}/${record.id}?empresa_id=${data.empresa_id}`})));
       checks.push(check); tr.append(cell);
       check.addEventListener('change', () => {
@@ -125,10 +142,12 @@
     if ((row.frecuencia || tasks.get(task.value)?.frecuencia) === 'diaria' && !(row.dias || []).length && !(row.registros || []).length) {
       checks.forEach((check,i) => { check.checked = i < 6 && dayDate(i) >= data.hoy; });
     }
+    employee.addEventListener('change', filterRows);
     body.append(tr); refresh();
   }
   data.filas.forEach(add);
-  document.getElementById('td-add').addEventListener('click', () => { if (body.children.length < 200) add(); });
+  document.getElementById('td-add').addEventListener('click', () => { if (body.children.length < 200) { document.getElementById('td-search').value = ''; add(); body.lastElementChild.scrollIntoView({behavior:'smooth', block:'center'}); body.lastElementChild.querySelector('select').focus({preventScroll:true}); } });
+  form.addEventListener('invalid', () => { document.getElementById('td-search').value = ''; filterRows(); }, true);
   form.addEventListener('submit', event => {
     if (event.defaultPrevented) return;
     error.textContent = '';
