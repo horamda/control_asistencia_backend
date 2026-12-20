@@ -295,3 +295,63 @@ def test_insert_break_rolls_back_both_marks_and_new_summary_if_audit_fails(atten
         service.insert_break(aid, salida='12:30', reingreso='13:30', motivo='Correccion', expected=('08:00','17:00'))
     assert len(marks.get_for_export_admin()) == 2
     assert db.execute('SELECT COUNT(*) FROM asistencias').fetchone()[0] == 1
+
+
+def _two_intervals():
+    first = service.save_manual(payload(hora_entrada='08:29', hora_salida='17:28'))
+    mid = service.change_mark(asistencia_id=first, action='crear', accion='ingreso', hora='20:34')
+    second = next(m['asistencia_id'] for m in marks.get_for_export_admin() if m['id'] == mid)
+    service.change_mark(asistencia_id=second, action='crear', accion='egreso', hora='21:34')
+    return first, second
+
+
+def test_day_editor_moves_pair_and_fills_gap_preserving_original_marks(attendance_db):
+    first, second = _two_intervals()
+    original = {m['id']:m for m in marks.get_for_export_admin()}
+    snapshot = service.day_editor(first)
+    old_first, old_second = snapshot['pares']
+    pairs = [dict(ingreso=old_first['ingreso'], egreso=dict(id=None,hora='12:30')),
+             dict(ingreso=dict(id=None,hora='13:30'), egreso=old_first['egreso']), old_second]
+    service.save_day_editor(first, pairs=pairs, version=snapshot['version'], reason='Faltaban fichadas del almuerzo', actor=99)
+    after = {m['id']:m for m in marks.get_for_export_admin()}
+    assert len(after) == 6
+    for mid, mark in original.items():
+        assert after[mid]['hora'] == mark['hora']
+        assert after[mid]['accion'] == mark['accion']
+        assert after[mid]['metodo'] == mark['metodo']
+    assert summaries.get_by_id(first)['hora_salida'] == '12:30'
+    assert summaries.get_by_id(second)['hora_entrada'] == '20:34'
+    current = service.day_editor(first)
+    assert [(p['ingreso']['hora'],p['egreso']['hora']) for p in current['pares']] == [
+        ('08:29','12:30'),('13:30','17:28'),('20:34','21:34')]
+    with pytest.raises(ValueError, match='cambió'):
+        service.save_day_editor(first, pairs=pairs, version=snapshot['version'], reason='Reintento')
+    assert len(marks.get_for_export_admin()) == 6
+
+
+@pytest.mark.parametrize('invalid', ['gap','overlap','foreign','duplicate','reason'])
+def test_day_editor_invalid_changes_are_atomic(attendance_db, invalid):
+    first, _ = _two_intervals()
+    snapshot = service.day_editor(first)
+    pairs = snapshot['pares']
+    if invalid == 'gap': pairs.insert(1, {})
+    if invalid == 'overlap': pairs[1]['ingreso']['hora'] = '16:00'
+    if invalid == 'foreign': pairs[0]['ingreso']['id'] = 999999
+    if invalid == 'duplicate': pairs[1]['ingreso']['id'] = pairs[0]['ingreso']['id']
+    with pytest.raises(ValueError):
+        service.save_day_editor(first, pairs=pairs, version=snapshot['version'], reason='' if invalid=='reason' else 'Correccion')
+    assert service.day_editor(first)['version'] == snapshot['version']
+
+
+def test_day_editor_rolls_back_changes_if_audit_fails(attendance_db):
+    db, failure = attendance_db
+    first, _ = _two_intervals()
+    snapshot = service.day_editor(first)
+    pairs = snapshot['pares']
+    pairs[0]['egreso']['hora'] = '12:30'
+    pairs.insert(1, dict(ingreso=dict(id=None,hora='13:30'), egreso=dict(id=None,hora='17:28')))
+    failure['audit'] = True
+    with pytest.raises(RuntimeError):
+        service.save_day_editor(first, pairs=pairs, version=snapshot['version'], reason='Correccion')
+    assert service.day_editor(first)['version'] == snapshot['version']
+    assert db.execute('SELECT COUNT(*) FROM asistencias').fetchone()[0] == 2

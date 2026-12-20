@@ -1,5 +1,6 @@
 """Atomic manual attendance changes. Original values are retained in corrections."""
 import json
+import hashlib
 from extensions import get_db
 from repositories import asistencia_repository as summaries
 from repositories import asistencia_marca_repository as marks
@@ -188,3 +189,125 @@ def delete_manual(asistencia_id, *, actor=None):
         db.rollback();raise
     finally:
         cur.close();db.close()
+
+
+def _day_snapshot(cur, anchor_id):
+    cur.execute('SELECT * FROM asistencias WHERE id=%s', (anchor_id,))
+    anchor = cur.fetchone()
+    if not anchor:
+        raise ValueError('La jornada ya no existe. Recargue la planilla.')
+    cur.execute('SELECT * FROM asistencias WHERE empleado_id=%s AND fecha=%s ORDER BY id FOR UPDATE',
+                (anchor['empleado_id'], anchor['fecha']))
+    intervals = cur.fetchall()
+    cur.execute('SELECT * FROM asistencia_marcas WHERE empleado_id=%s AND fecha=%s ORDER BY hora,id FOR UPDATE',
+                (anchor['empleado_id'], anchor['fecha']))
+    records = cur.fetchall()
+    ids = {str(r['id']) for r in intervals}
+    if any(str(r['empresa_id']) != str(anchor['empresa_id']) for r in intervals + records):
+        raise ValueError('La jornada tiene registros de empresas distintas. Requiere revisión individual.')
+    if any(str(m.get('asistencia_id')) not in ids or m.get('tipo_marca') not in (None, '', 'jornada')
+           or m['accion'] not in ('ingreso', 'egreso') for m in records):
+        raise ValueError('Hay marcas especiales o sin jornada vinculada. Corríjalas individualmente antes de editar la fila.')
+    for interval in intervals:
+        if not any(str(m['asistencia_id']) == str(interval['id']) for m in records) and (
+                interval.get('hora_entrada') or interval.get('hora_salida')):
+            raise ValueError('Hay horarios históricos sin marcas individuales. Use la edición de asistencia para regularizarlos.')
+    snapshot = dict(resumenes=intervals, marcas=records)
+    version = hashlib.sha256(json.dumps(snapshot, sort_keys=True, default=str).encode()).hexdigest()
+    return anchor, snapshot, version
+
+
+def day_editor(anchor_id):
+    from web.asistencias.planilla_helpers import _build_planilla_pares
+    db = get_db(); cur = db.cursor(dictionary=True)
+    try:
+        anchor, snapshot, version = _day_snapshot(cur, anchor_id)
+        pairs, _ = _build_planilla_pares(snapshot['marcas'], 0)
+        return dict(version=version, fecha=str(anchor['fecha'])[:10], pares=[{
+            side: dict(id=p.get(side + '_marca_id'), hora=p[side]) if p.get(side) else None
+            for side in ('ingreso', 'egreso')} for p in pairs])
+    finally:
+        db.rollback(); cur.close(); db.close()
+
+
+def save_day_editor(anchor_id, *, pairs, version, reason, actor=None):
+    reason = (reason or '').strip() if isinstance(reason, str) else ''
+    if not reason or len(reason) > 1000:
+        raise ValueError('Indique el motivo de las correcciones (hasta 1000 caracteres).')
+    if not isinstance(pairs, list) or not 1 <= len(pairs) <= 24:
+        raise ValueError('La fila debe contener entre 1 y 24 tramos.')
+    parsed, seen, last = [], set(), None
+    for index, pair in enumerate(pairs):
+        if not isinstance(pair, dict):
+            raise ValueError('Tramo inválido.')
+        values = {}
+        for side in ('ingreso', 'egreso'):
+            item = pair.get(side)
+            if item is None:
+                values[side] = None
+                continue
+            if not isinstance(item, dict) or not isinstance(item.get('hora'), str):
+                raise ValueError('Fichada inválida.')
+            hour = _parse_hhmm(item['hora'])
+            mid = item.get('id')
+            if mid is not None:
+                if type(mid) is not int or mid <= 0 or mid in seen:
+                    raise ValueError('Una fichada no puede repetirse en dos casillas.')
+                seen.add(mid)
+            if last is not None and hour <= last:
+                raise ValueError('Los horarios deben avanzar de izquierda a derecha, sin superponerse. Revise las horas de cada tramo.')
+            last = hour
+            values[side] = dict(id=mid, hora=hour)
+        if values['ingreso'] is None or (values['egreso'] is None and index != len(pairs) - 1):
+            raise ValueError('Complete los huecos intermedios. Solo el último tramo puede quedar abierto, con entrada sin salida.')
+        parsed.append(values)
+    db = get_db(); cur = db.cursor(dictionary=True)
+    try:
+        anchor, before, current_version = _day_snapshot(cur, anchor_id)
+        if not isinstance(version, str) or version != current_version:
+            raise ValueError('La fila cambió desde que la abrió. Cancele y vuelva a abrirla antes de guardar.')
+        by_id = {m['id']:m for m in before['marcas']}
+        if not seen.issubset(by_id):
+            raise ValueError('Una de las fichadas no pertenece a esta persona y fecha.')
+        interval_ids = [r['id'] for r in before['resumenes']]
+        used = set()
+        for index, pair in enumerate(parsed):
+            candidates = [int(by_id[item['id']]['asistencia_id']) for item in pair.values()
+                          if item and item['id'] is not None]
+            aid = next((i for i in candidates if i not in used), None)
+            if aid is None:
+                reserved = {int(by_id[item['id']]['asistencia_id']) for future in parsed[index + 1:]
+                            for item in future.values() if item and item['id'] is not None}
+                aid = next((i for i in interval_ids if i not in used and i not in reserved), None)
+            if aid is None:
+                aid = summaries.create(dict(empresa_id=anchor['empresa_id'], empleado_id=anchor['empleado_id'],
+                    fecha=str(anchor['fecha'])[:10], estado='ok', observaciones=reason), _db=db)
+            used.add(aid)
+            for side, item in pair.items():
+                if item is None:
+                    continue
+                if item['id'] is None:
+                    _new_mark(db, dict(anchor, id=aid), side, item['hora'], reason)
+                else:
+                    old = by_id[item['id']]
+                    changed = _to_hhmm(old['hora']) != item['hora'] or old['accion'] != side
+                    cur.execute('''UPDATE asistencia_marcas SET asistencia_id=%s,hora=%s,accion=%s,
+                                   corregida_manualmente=CASE WHEN %s THEN 1 ELSE corregida_manualmente END WHERE id=%s''',
+                                (aid, old['hora'] if _to_hhmm(old['hora']) == item['hora'] else item['hora'], side, int(changed), item['id']))
+        for mid in set(by_id) - seen:
+            marks.delete_by_id(mid, _db=db)
+        for aid in used:
+            summaries.sync_from_asistencia_marcas(aid, _db=db)
+        for aid in set(interval_ids) - used:
+            summaries.delete(aid, _db=db)
+        after = []
+        for aid in sorted(used):
+            summary, records = _lock(cur, aid)
+            after.append(dict(resumen=summary, marcas=records))
+        _audit(cur, anchor_id, actor, 'corregir_fila', before, dict(tramos=after, motivo=reason))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        cur.close(); db.close()

@@ -855,6 +855,24 @@ def test_insert_break_form_preserves_filters_and_posts_atomic_correction(monkeyp
     assert calls[0][1]['actor'] == 99
 
 
+def test_row_editor_json_requires_authenticated_role_and_propagates_snapshot(monkeypatch):
+    client = _build_client(monkeypatch)
+    calls = []
+    monkeypatch.setattr(asistencias_routes, 'day_editor', lambda aid: dict(version='original', pares=[]))
+    monkeypatch.setattr(asistencias_routes, 'save_day_editor', lambda *args, **kw: calls.append((args,kw)))
+    assert client.get('/asistencias/planilla/fila/77').status_code in (302,401,403)
+    _login_session(client)
+    monkeypatch.setattr(auth_decorators, 'has_role', lambda *args: True)
+    assert client.get('/asistencias/planilla/fila/77').json['version'] == 'original'
+    assert client.post('/asistencias/planilla/fila/77', json=[]).status_code == 400
+    response = client.post('/asistencias/planilla/fila/77', json=dict(pares=[{}],version='original',motivo='Correccion'))
+    assert response.json == {'ok':True}
+    assert calls[0][1]['version'] == 'original' and calls[0][1]['actor'] == 99
+    client.application.config['WTF_CSRF_ENABLED'] = True
+    assert client.post('/asistencias/planilla/fila/77', json=dict(pares=[{}])).status_code == 400
+    assert len(calls) == 1
+
+
 def test_planilla_diaria_muestra_asistencia_manual_sin_marcas(monkeypatch):
     client = _build_client(monkeypatch)
     _login_session(client)

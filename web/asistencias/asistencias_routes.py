@@ -21,7 +21,7 @@ from repositories.sucursal_repository import get_all as get_sucursales
 from repositories.sector_repository import get_all as get_sectores
 from repositories.vacaciones_repository import get_periodos_aprobados_export as get_vacaciones_aprobadas_export
 from utils.asistencia import generar_ausentes, generar_ausentes_rango, get_horario_esperado, validar_asistencia
-from services.asistencia_manual_service import save_manual, change_mark, delete_manual, insert_break
+from services.asistencia_manual_service import save_manual, change_mark, delete_manual, insert_break, day_editor, save_day_editor
 from utils.audit import log_audit
 from web.auth.decorators import has_role, role_required
 from services.export_excel_service import generar_historial_marcas_excel, generar_planilla_fichadas_excel
@@ -747,6 +747,22 @@ def reportes_dias_no_laborables_guardar():
     args = _report_scope_args()
     args["msg"] = "Dias no laborables guardados."
     return redirect(url_for("asistencias.reportes_mensuales", **args))
+
+
+@asistencias_bp.route('/planilla/fila/<int:asistencia_id>', methods=['GET', 'POST'])
+@role_required('admin', 'rrhh', 'supervisor')
+def planilla_fila(asistencia_id):
+    try:
+        if request.method == 'GET':
+            return jsonify(day_editor(asistencia_id))
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify(error='Datos de corrección inválidos.'), 400
+        save_day_editor(asistencia_id, pairs=data.get('pares'), version=data.get('version'),
+                        reason=data.get('motivo'), actor=session.get('user_id'))
+        return jsonify(ok=True)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
 
 
 @asistencias_bp.route('/planilla/tramo/<int:asistencia_id>/insertar', methods=['GET', 'POST'])

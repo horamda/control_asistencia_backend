@@ -112,7 +112,7 @@
     <div class="summary">Personas en planilla: {{ planilla_rows|length }}</div>
   </div>
   {% set show_actions = true %}
-  <p class="helper-text">Arrastrá una hora a una casilla vacía de la misma persona para corregir el tipo. Revisá y guardá el cambio con un motivo. Para cambiar el orden, editá la hora: los pares se forman cronológicamente. También podés usar el botón Editar.</p>
+  <p class="helper-text">Usá «Mover / completar tramos» junto al nombre para arrastrar un tramo completo, dejar un hueco y cargar las fichadas que faltan. Los cambios quedan en borrador hasta guardar la fila. Los botones de cada fichada siguen disponibles para correcciones individuales.</p>
   <p id="planilla-correction-status" role="status" aria-live="polite"></p>
   {% include "asistencias/_planilla_table.html" %}
 
@@ -133,4 +133,6 @@
   </div>
 </div>
 <script src="{{ url_for('static', filename='js/planilla-correcciones.js') }}" defer></script>
+<input type="hidden" id="planilla-row-csrf" value="{{ csrf_token() }}">
+<script src="{{ url_for('static', filename='js/planilla-fila.js') }}" defer></script>
 {% endblock %}

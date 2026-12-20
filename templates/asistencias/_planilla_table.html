@@ -80,6 +80,11 @@
         <tr{% if row.errores %} class="has-errors"{% endif %}>
           <td data-label="Persona" class="planilla-employee-cell">
             <div class="planilla-employee-name">{{ row.apellido }} {{ row.nombre }}</div>
+            {% if row.asistencia_base_id %}
+            <button type="button" class="btn btn-sm btn-secondary" data-edit-attendance-row
+                    data-url="{{ url_for('asistencias.planilla_fila', asistencia_id=row.asistencia_base_id) }}"
+                    data-person="{{ row.apellido }} {{ row.nombre }}">Mover / completar tramos</button>
+            {% endif %}
             <div class="planilla-employee-meta">
               {%- if row.dni %}DNI {{ row.dni }}{% endif -%}
               {%- if row.sector_nombre %}{% if row.dni %} · {% endif %}{{ row.sector_nombre }}{% endif -%}
