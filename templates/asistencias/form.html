@@ -94,7 +94,7 @@
       </div>
       <div class="row span-3">
         <label>Observaciones</label>
-        <textarea name="observaciones">{{ data.observaciones or '' }}</textarea>
+        <textarea name="observaciones" {% if request.args.get('desde_planilla') == '1' %}required placeholder="Motivo de la corrección manual"{% endif %}>{{ data.observaciones or '' }}</textarea>
       </div>
     </div>
 

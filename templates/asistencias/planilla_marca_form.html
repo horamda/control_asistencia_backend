@@ -7,7 +7,7 @@
       <div class="section-kicker">Asistencia</div>
       <h2>{% if mode == "edit" %}Editar marca #{{ marca.id }}{% else %}Agregar marca{% endif %}</h2>
       <p class="module-intro">
-        Ajuste puntual de marca detectada en planilla diaria.
+        Revisá la hora y el tipo antes de guardar. La planilla reordena las fichadas por hora y vuelve a formar los pares de ingreso y egreso.
       </p>
     </div>
   </div>
@@ -25,7 +25,9 @@
     <input type="hidden" name="fecha" value="{{ fecha }}">
     {% if mode == "new" %}
       <input type="hidden" name="asistencia_id" value="{{ marca.asistencia_id }}">
-      <input type="hidden" name="accion" value="{{ marca.accion }}">
+    {% else %}
+      <input type="hidden" name="hora_original" value="{{ request.form.get('hora_original', marca.hora) }}">
+      <input type="hidden" name="accion_original" value="{{ request.form.get('accion_original', marca.accion) }}">
     {% endif %}
 
     <div class="form-grid">
@@ -39,22 +41,19 @@
       </div>
       <div class="row">
         <label>Accion</label>
-        {% if mode == "edit" %}
+        {% set selected_action = request.form.get('accion', request.args.get('accion_sugerida', marca.accion)) %}
           <select name="accion">
-            <option value="ingreso" {% if marca.accion == "ingreso" %}selected{% endif %}>ingreso</option>
-            <option value="egreso" {% if marca.accion == "egreso" %}selected{% endif %}>egreso</option>
+            <option value="ingreso" {% if selected_action == "ingreso" %}selected{% endif %}>Entrada / ingreso</option>
+            <option value="egreso" {% if selected_action == "egreso" %}selected{% endif %}>Salida / egreso</option>
           </select>
-        {% else %}
-          <input value="{{ marca.accion }}" disabled>
-        {% endif %}
       </div>
       <div class="row">
         <label>Hora (HH:MM)</label>
         <input name="hora" value="{{ marca.hora or '' }}" placeholder="07:00" required>
       </div>
       <div class="row span-2">
-        <label>Observaciones</label>
-        <input name="observaciones" value="{{ marca.observaciones or '' }}" placeholder="Motivo de correccion">
+        <label>Motivo de la corrección</label>
+        <input name="observaciones" value="{{ marca.observaciones or '' }}" placeholder="Por ejemplo: olvidó registrar la salida" required maxlength="1000">
       </div>
     </div>
 

@@ -119,6 +119,8 @@ def _build_planilla_pares(marcas: list[dict], intervalo_minimo_fichadas: int):
                     errores.append(
                         f"Orden horario invalido entre {ultima_accion} {ultima_hora} y {accion} {hora}."
                     )
+                elif delta == 0:
+                    errores.append(f"Fichadas con la misma hora: {ultima_accion} y {accion} {hora}. Revisar duplicados.")
                 elif intervalo_minimo_fichadas > 0 and delta < intervalo_minimo_fichadas:
                     errores.append(
                         f"Intervalo corto: {ultima_accion} {ultima_hora} -> {accion} {hora} ({delta} min)."

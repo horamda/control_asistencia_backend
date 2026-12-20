@@ -824,6 +824,15 @@ def test_planilla_marca_editar_get_ok(monkeypatch):
     assert resp.status_code == 200
     assert b"Editar marca" in resp.data
     assert b"08:00" in resp.data
+    moved = client.get('/asistencias/planilla/marca/editar/1?accion_sugerida=egreso')
+    html = moved.get_data(as_text=True)
+    assert 'value="egreso" selected' in html
+    assert 'name="accion_original" value="ingreso"' in html
+    calls = []
+    monkeypatch.setattr(asistencias_routes, 'change_mark', lambda **kw: calls.append(kw))
+    client.post('/asistencias/planilla/marca/editar/1', data={'hora': '08:00', 'accion': 'egreso'})
+    client.post('/asistencias/planilla/marca/eliminar/1', data={})
+    assert calls == []
 
 
 def test_planilla_diaria_muestra_asistencia_manual_sin_marcas(monkeypatch):
@@ -894,7 +903,7 @@ def test_planilla_marca_eliminar_post_ok(monkeypatch):
 
     resp = client.post(
         "/asistencias/planilla/marca/eliminar/1",
-        data={"empresa_id": "1", "sucursal_id": "10", "fecha": "2026-03-10"},
+        data={"empresa_id": "1", "sucursal_id": "10", "fecha": "2026-03-10", "observaciones": "Marca duplicada"},
         follow_redirects=False,
     )
     assert resp.status_code == 302
@@ -937,6 +946,7 @@ def test_planilla_marca_agregar_post_ok(monkeypatch):
             "asistencia_id": "77",
             "accion": "egreso",
             "hora": "12:00",
+            "observaciones": "Olvido registrar salida",
             "empresa_id": "1",
             "sucursal_id": "10",
             "fecha": "2026-03-10",

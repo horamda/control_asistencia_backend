@@ -5,18 +5,16 @@
   {% set marca_id = par[accion ~ '_marca_id'] if par else None %}
   {% set asistencia_ref = (par.asistencia_id if par and par.asistencia_id else row.asistencia_base_id) %}
   {% set filtros = dict(empresa_id=empresa_id or '', sucursal_id=sucursal_id or '', sector_id=sector_id or '', jefe_directo_id=jefe_directo_id or '', fecha=fecha) %}
-  {% set cantidad = row.pares|length %}
-  {% set ultimo_completo = cantidad == 0 or row.pares[cantidad - 1].egreso %}
-  {#- "Agregar" solo donde sirve: lo que falta de un par, o un ingreso nuevo si el ultimo par esta completo. -#}
-  {% set agregable = not hora and asistencia_ref and (par or (idx == cantidad and accion == 'ingreso' and ultimo_completo)) %}
+  {#- Permitir corregir cualquier hueco; el servidor recompone los pares por hora. -#}
+  {% set agregable = not hora and asistencia_ref %}
   {% set gps_mal = hora and par[accion ~ '_gps_ok'] is sameas false %}
   {% set origen = par[accion ~ '_origen'] if hora and par else None %}
   {% set etiqueta = accion|capitalize ~ ' ' ~ (idx + 1) %}
   {% if show_actions %}
-    <td data-label="{{ etiqueta }}" class="planilla-mark-cell{{ ' is-empty' if not hora }}{{ ' is-void' if not hora and not agregable }}">
+    <td data-label="{{ etiqueta }}" data-mark-action="{{ accion }}" data-mark-hour="{{ hora or '' }}" class="planilla-mark-cell{{ ' is-empty' if not hora }}{{ ' is-void' if not hora and not agregable }}">
       {% if hora %}
         <div class="planilla-mark">
-          <span class="planilla-time-value">{{ hora }}</span>
+          <span class="planilla-time-value" {% if marca_id %}draggable="true" data-move-mark data-edit-url="{{ url_for('asistencias.planilla_marca_editar', marca_id=marca_id, **filtros) }}" title="Arrastrar para corregir el tipo de fichada. También podés usar Editar."{% endif %}>{{ hora }}</span>
           {% if origen %}<span class="badge {{ 'warning' if origen.codigo == 'A' else 'neutral' }} planilla-origen" title="{{ origen.texto }}" aria-label="{{ origen.texto }}">{{ origen.codigo }}</span>{% endif %}
           {% if gps_mal %}<span class="badge danger planilla-gps" title="Posible fraude GPS: la ubicación de esta fichada no coincide con la de la sucursal." aria-label="Posible fraude GPS">GPS</span>{% endif %}
           {% if marca_id %}
@@ -27,9 +25,12 @@
               </a>
               <form method="post" class="planilla-action-form" action="{{ url_for('asistencias.planilla_marca_eliminar', marca_id=marca_id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="hora_original" value="{{ hora }}">
+                <input type="hidden" name="accion_original" value="{{ accion }}">
+                <input type="text" name="observaciones" class="planilla-delete-reason" placeholder="Motivo de eliminación" aria-label="Motivo de eliminación" maxlength="1000" required>
                 {% for nombre, valor in filtros.items() %}<input type="hidden" name="{{ nombre }}" value="{{ valor }}">{% endfor %}
                 <button class="btn btn-sm btn-danger-soft btn-icon" type="submit" title="Eliminar" aria-label="Eliminar {{ accion }} de las {{ hora }}"
-                        data-confirm="¿Eliminar el {{ accion }} de las {{ hora }} de {{ row.apellido }} {{ row.nombre }}?">
+                        data-delete-mark="{{ accion }} de las {{ hora }}">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
                 </button>
               </form>
@@ -39,6 +40,8 @@
       {% elif agregable %}
         <a class="btn btn-sm btn-ghost planilla-add" href="{{ url_for('asistencias.planilla_marca_agregar', asistencia_id=asistencia_ref, accion=accion, **filtros) }}"
            aria-label="Agregar {{ etiqueta|lower }}">+ Agregar</a>
+      {% elif not hora and not asistencia_ref %}
+        <a class="btn btn-sm btn-ghost planilla-add" href="{{ url_for('asistencias.nuevo', empleado_id=row.empleado_id, fecha=fecha, desde_planilla=1) }}" aria-label="Agregar {{ etiqueta|lower }}">+ Agregar</a>
       {% else %}
         <span class="planilla-time-value">—</span>
       {% endif %}

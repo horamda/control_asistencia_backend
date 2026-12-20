@@ -233,3 +233,26 @@ def test_rango_egreso_horario_partido_ambiguo_y_sin_horario():
     assert not rules.es_rango_egreso('13:30', {'bloques':bloques})
     assert not rules.es_rango_egreso('13:50', {'bloques':bloques})
     assert rules.es_rango_egreso('12:56', {'bloques':bloques})
+
+
+def test_correction_rejects_stale_mark_and_preserves_audit_reason(attendance_db):
+    db, _ = attendance_db
+    aid = service.save_manual(payload())
+    mid = marks.get_for_export_admin(accion='ingreso')[0]['id']
+    with pytest.raises(ValueError, match='Otra persona'):
+        service.change_mark(marca_id=mid, hora='09:00', accion='ingreso',
+                            expected=('07:00', 'ingreso'), observaciones='Correccion')
+    assert summaries.get_by_id(aid)['hora_entrada'] == '08:00'
+    service.change_mark(marca_id=mid, action='eliminar', expected=('08:00', 'ingreso'),
+                        observaciones='Duplicado confirmado', actor=99)
+    audit = db.execute('SELECT despues FROM asistencia_correcciones ORDER BY id DESC LIMIT 1').fetchone()[0]
+    assert json.loads(audit)['motivo'] == 'Duplicado confirmado'
+
+
+def test_identical_times_are_flagged_even_without_minimum_interval():
+    from web.asistencias.planilla_helpers import _build_planilla_pares
+    _, errors = _build_planilla_pares([
+        {'id': 1, 'hora': '08:00', 'accion': 'ingreso'},
+        {'id': 2, 'hora': '08:00', 'accion': 'egreso'},
+    ], 0)
+    assert any('misma hora' in message for message in errors)

@@ -83,7 +83,7 @@ def save_manual(data, *, asistencia_id=None, actor=None):
         cur.close(); db.close()
 
 
-def change_mark(*, marca_id=None, asistencia_id=None, action='editar', hora=None, accion=None, observaciones=None, actor=None):
+def change_mark(*, marca_id=None, asistencia_id=None, action='editar', hora=None, accion=None, observaciones=None, actor=None, expected=None):
     if action != 'eliminar':
         hora = _parse_hhmm(hora)
     db=get_db();cur=db.cursor(dictionary=True)
@@ -97,6 +97,10 @@ def change_mark(*, marca_id=None, asistencia_id=None, action='editar', hora=None
         before,previous=_lock(cur,asistencia_id)
         if marca_id is not None and not any(m['id']==marca_id for m in previous):
             raise ValueError('La marca cambio; recarga la planilla.')
+        if expected is not None:
+            original = next((m for m in previous if m['id'] == marca_id), None)
+            if not original or (_to_hhmm(original['hora']), original['accion']) != expected:
+                raise ValueError('Otra persona modifico esta fichada. Recarga la planilla antes de corregirla.')
         if action=='eliminar':
             marks.delete_by_id(marca_id,_db=db)
         elif action=='crear':
@@ -119,7 +123,7 @@ def change_mark(*, marca_id=None, asistencia_id=None, action='editar', hora=None
             cur.execute('UPDATE asistencia_marcas SET corregida_manualmente=1 WHERE id=%s',(marca_id,))
         summaries.sync_from_asistencia_marcas(asistencia_id,_db=db)
         after,new_marks=_lock(cur,asistencia_id)
-        _audit(cur,asistencia_id,actor,action+'_marca',{'resumen':before,'marcas':previous},{'resumen':after,'marcas':new_marks})
+        _audit(cur,asistencia_id,actor,action+'_marca',{'resumen':before,'marcas':previous},{'resumen':after,'marcas':new_marks,'motivo':observaciones})
         db.commit();return marca_id
     except Exception:
         db.rollback();raise

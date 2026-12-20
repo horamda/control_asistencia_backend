@@ -59,3 +59,12 @@
     padding: 0;
   }
 }
+/* Whole-row error emphasis, with textual badges for non-color identification. */
+.planilla-daily-page .planilla-table tbody tr.has-errors > td{background:color-mix(in srgb,var(--danger,#e45565) 12%,var(--surface,#fff))!important;border-bottom-color:color-mix(in srgb,var(--danger,#e45565) 45%,transparent)}
+.planilla-daily-page .planilla-table tbody tr.has-errors > td:first-child{border-left:4px solid var(--danger,#e45565)}
+.planilla-daily-page [data-move-mark]{cursor:grab;display:inline-block;padding:4px;border-radius:4px}
+.planilla-daily-page [data-move-mark]:active{cursor:grabbing}
+.planilla-daily-page .planilla-table td.planilla-drop-target{outline:2px dashed var(--primary,#3989ff);outline-offset:-3px;background:var(--surface-soft)!important}
+#planilla-correction-status:empty{display:none}
+#planilla-correction-status{padding:10px;border:1px solid var(--border);border-radius:8px}
+.planilla-delete-reason{max-width:150px}

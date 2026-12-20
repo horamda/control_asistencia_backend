@@ -775,6 +775,8 @@ def planilla_marca_editar(marca_id):
         observaciones = (request.form.get("observaciones") or "").strip() or None
         try:
             hora = _parse_hhmm(hora_raw)
+            if not observaciones or len(observaciones) > 1000:
+                raise ValueError('Indique el motivo de la corrección (hasta 1000 caracteres).')
             if accion not in {"ingreso", "egreso"}:
                 raise ValueError("Accion invalida.")
         except ValueError as exc:
@@ -791,7 +793,8 @@ def planilla_marca_editar(marca_id):
             )
 
         try:
-            change_mark(marca_id=marca_id, hora=hora, accion=accion, observaciones=observaciones, actor=session.get('user_id'))
+            change_mark(marca_id=marca_id, hora=hora, accion=accion, observaciones=observaciones, actor=session.get('user_id'),
+                expected=(request.form['hora_original'], request.form.get('accion_original')) if 'hora_original' in request.form else None)
         except ValueError as exc:
             return render_template("asistencias/planilla_marca_form.html", mode="edit",
                 marca=_marca_for_form({**marca, "hora": hora, "accion": accion, "observaciones": observaciones}),
@@ -840,7 +843,11 @@ def planilla_marca_eliminar(marca_id):
         )
 
     try:
-        change_mark(marca_id=marca_id, action='eliminar', actor=session.get('user_id'))
+        reason = (request.form.get('observaciones') or '').strip()
+        if not reason or len(reason) > 1000:
+            raise ValueError('Indique el motivo de la eliminación (hasta 1000 caracteres).')
+        change_mark(marca_id=marca_id, action='eliminar', actor=session.get('user_id'), observaciones=reason,
+            expected=(request.form['hora_original'], request.form.get('accion_original')) if 'hora_original' in request.form else None)
     except ValueError as exc:
         return _planilla_redirect(empresa_id=empresa_id, sucursal_id=sucursal_id,
             sector_id=sector_id, jefe_directo_id=jefe_directo_id, fecha=fecha, error=str(exc))
@@ -893,6 +900,8 @@ def planilla_marca_agregar():
         observaciones = (request.form.get("observaciones") or "").strip() or None
         try:
             hora = _parse_hhmm(hora_raw)
+            if not observaciones or len(observaciones) > 1000:
+                raise ValueError('Indique el motivo de la corrección (hasta 1000 caracteres).')
         except ValueError as exc:
             return render_template(
                 "asistencias/planilla_marca_form.html",
@@ -1237,6 +1246,8 @@ def nuevo():
     if request.method == "POST":
         errors = _validate(request.form)
         data = _extract_form_data(request.form)
+        if request.args.get('desde_planilla') == '1' and not (data.get('observaciones') or '').strip():
+            errors.append('Indique el motivo de la corrección manual.')
         if errors:
             return render_template("asistencias/form.html", mode="new", data=data, errors=errors, empleados=empleados)
 
@@ -1252,9 +1263,12 @@ def nuevo():
             asistencia_id = save_manual(data, actor=session.get('user_id'))
         except ValueError as exc:
             return render_template("asistencias/form.html", mode="new", data=data, errors=[str(exc)], empleados=empleados), 400
+        if request.args.get('desde_planilla') == '1':
+            return redirect(url_for('asistencias.planilla', fecha=data['fecha'], empresa_id=data.get('empresa_id') or ''))
         return redirect(url_for("asistencias.listado"))
 
-    return render_template("asistencias/form.html", mode="new", data={}, empleados=empleados)
+    initial = dict(empleado_id=request.args.get('empleado_id', type=int), fecha=request.args.get('fecha', ''))
+    return render_template("asistencias/form.html", mode="new", data=initial, empleados=empleados)
 
 
 @asistencias_bp.route("/generar-ausentes", methods=["POST"])
