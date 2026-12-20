@@ -35,8 +35,23 @@
 }
 
 @media (min-width: 761px) {
+  .planilla-daily-page .planilla-table-wrap {
+    max-height: 72vh;
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .planilla-daily-page .planilla-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--surface, #fff);
+    box-shadow: 0 1px 0 var(--border);
+  }
+
   .planilla-daily-page .planilla-table {
     table-layout: fixed;
+    overflow: visible;
     min-width: var(--planilla-min-width, 780px);
   }
 
