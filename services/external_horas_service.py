@@ -6,6 +6,11 @@ from services import jornada_calculo_service as calc
 from services import horas_extras_service as extras
 
 
+# Sectores del panel que la empresa considera Logistica (nombres normalizados).
+SECTORES = {"operaciones", "almacen", "logistica"}
+SUCURSALES = {"casa central", "dolores"}
+
+
 def _normalizar(value):
     return " ".join("".join(c for c in unicodedata.normalize("NFKD", value or "")
                             if not unicodedata.combining(c)).casefold().split())
@@ -17,8 +22,8 @@ def consultar(empresa_id, desde, hasta, sucursal_id=None, empleado_id=None):
     with db.transaction(read_only=True) as c:
         empleados = calc._empleados(c, empresa_id, filtros, desde, hasta)
     ids = {int(e["id"]) for e in empleados
-           if _normalizar(e["sector_nombre"]) == "logistica"
-           and _normalizar(e["sucursal_nombre"]) in {"casa central", "dolores"}}
+           if _normalizar(e["sector_nombre"]) in SECTORES
+           and _normalizar(e["sucursal_nombre"]) in SUCURSALES}
     datos = calc.calcular(empresa_id, desde, hasta, {**filtros, "ids": ids})
     with db.transaction(read_only=True) as c:
         decisiones = extras._decisiones(c, empresa_id, desde, hasta, ids)

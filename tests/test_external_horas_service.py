@@ -8,7 +8,9 @@ def test_daily_report_scope_and_all_states(monkeypatch):
     employees = [dict(id=i, legajo=str(i), nombre="Ana", apellido="Perez", sucursal_id=i,
                       sucursal_nombre=site, sector_id=1, sector_nombre=sector)
                  for i, site, sector in [(1, "Casa Central", "Logística"), (2, "Dolores", "LOGISTICA"),
-                                         (3, "Otra", "Logistica"), (4, "Dolores", "Ventas")]]
+                                         (3, "Otra", "Logistica"), (4, "Dolores", "Ventas"),
+                                         (5, "CASA CENTRAL", "OPERACIONES"), (6, "Dolores", "Almacén"),
+                                         (7, "CHASCOMUS", "OPERACIONES"), (8, "Dolores", None)]]
     monkeypatch.setattr(service.db, "transaction", lambda **kw: nullcontext(None))
     monkeypatch.setattr(service.calc, "_empleados", lambda *args: employees)
     states = [None, "pendiente", "visto_jefe", "rechazada", "aprobada", "liquidada", "compensada"]
@@ -18,7 +20,7 @@ def test_daily_report_scope_and_all_states(monkeypatch):
     days.append(dict(days[0], fecha=dt.date(2026, 12, 8), estado="revisar", motivo="Falta egreso"))
     def calculate(company, start, end, filters):
         assert company == 7
-        assert filters["ids"] == {1, 2}
+        assert filters["ids"] == {1, 2, 5, 6}
         return dict(empleados=[dict(empleado=employees[0], dias=days)], calculado_at=dt.datetime(2026, 12, 8))
     monkeypatch.setattr(service.calc, "calcular", calculate)
     decisions = {(1, days[i]["fecha"]): dict(estado=state, resuelto_por=9,

@@ -13,7 +13,7 @@ Authorization: Bearer <TOKEN>
 
 Parametros obligatorios: `empresa_id`, `fecha_desde`, `fecha_hasta` (YYYY-MM-DD,
 ambos dias incluidos, maximo 62 dias). Opcionales: `sucursal_id`, `empleado_id`.
-El alcance siempre es el sector llamado Logistica de Casa Central y Dolores;
+El alcance siempre son los sectores Operaciones, Almacen y Logistica de Casa Central y Dolores;
 se ignoran mayusculas, tildes y espacios redundantes en esos nombres.
 Incluye activos y bajas dentro del periodo segun el motor del panel. Los filtros
 opcionales solo reducen ese alcance. No hay paginacion: `data` contiene todo el rango.
