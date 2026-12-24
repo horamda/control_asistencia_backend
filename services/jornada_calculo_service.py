@@ -194,6 +194,16 @@ def _nocturnos(pares, regla):
     return total
 
 
+def _detalle_tramos(pares, sueltas):
+    """Pares y fichadas sin pareja del dia en orden cronologico; el extremo que falta queda en None."""
+    tramos = [dict(ingreso=i, egreso=f, automatico=a) for i, f, a in pares]
+    for s in sueltas:
+        es_ingreso = str(s.get("accion") or "").lower() == "ingreso"
+        tramos.append(dict(ingreso=s["momento"] if es_ingreso else None, egreso=None if es_ingreso else s["momento"],
+                           automatico=str(s.get("metodo") or "").lower().startswith("auto")))
+    return sorted(tramos, key=lambda t: t["ingreso"] or t["egreso"])
+
+
 def _dia(fecha, pares, sueltas, esperado, regla, feriado, licencia, hoy, vinculado=True, franco=0):
     """Resultado de un dia (minutos y estado) con su detalle. vinculado: la fecha esta dentro de la relacion laboral.
     franco: minutos de franco compensatorio del banco de horas (el dia completo es licencia; si no, baja lo programado)."""
@@ -266,6 +276,7 @@ def _dia(fecha, pares, sueltas, esperado, regla, feriado, licencia, hoy, vincula
                for i, f, a in ordenados],
         sueltas=[f"{s['accion']} {s['momento']:%H:%M}" for s in sueltas],
         tramos=[(i, f) for i, f, _ in ordenados],
+        detalle_tramos=_detalle_tramos(ordenados, sueltas),
     )
 
 

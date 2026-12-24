@@ -27,6 +27,36 @@ Cada fila representa un empleado y un dia, incluso sin extras, con:
 - `minutos_programados`, `minutos_fichados`, `minutos_trabajados`,
   `minutos_ordinarios`, `minutos_excedente`, `minutos_extras_aprobados`.
 - `estado_jornada`, `observacion`, `estado_horas_extras`.
+- `ingreso`, `egreso`, `horas_totales`, `cantidad_tramos`, `tramos`.
+
+## Jornada y tramos
+
+Ejemplo de los campos de jornada de una fila (07:00 a 12:00 y 13:00 a 16:30):
+
+```json
+{
+  "fecha": "2026-12-01",
+  "ingreso": "2026-12-01T07:00:00",
+  "egreso": "2026-12-01T16:30:00",
+  "horas_totales": 8.5,
+  "cantidad_tramos": 2,
+  "tramos": [
+    {"ingreso": "2026-12-01T07:00:00", "egreso": "2026-12-01T12:00:00", "minutos": 300, "horas": 5.0, "completo": true, "automatico": false},
+    {"ingreso": "2026-12-01T13:00:00", "egreso": "2026-12-01T16:30:00", "minutos": 210, "horas": 3.5, "completo": true, "automatico": false}
+  ]
+}
+```
+
+- `horas_totales`: suma de los tramos completos en horas decimales. Sale solo de las fichadas:
+  no depende del horario asignado ni de la aprobacion de extras.
+  Equivale a `minutos_fichados` y no incluye el descanso computable, que si esta en `minutos_trabajados`.
+- `ingreso` y `egreso`: inicio del primer tramo y fin del ultimo. Son null si esa fichada falta o no hay fichadas.
+- `tramos`: en orden cronologico; lista vacia si no ficho. Si falta el ingreso o el egreso, ese extremo,
+  `minutos` y `horas` son null, `completo` es false y el tramo no suma horas.
+- `automatico`: true si el egreso lo genero el cierre automatico. Suma horas, pero la salida real esta sin confirmar.
+- Las fechas y horas son locales de Argentina, sin zona. En un turno nocturno el egreso lleva la fecha siguiente.
+
+## Interpretacion
 
 Dividir minutos por 60 para horas decimales (90 minutos = 1,5 horas).
 Trabajados incluye el descanso computable definido en la regla del empleado.
