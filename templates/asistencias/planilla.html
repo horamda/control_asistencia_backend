@@ -110,6 +110,9 @@
 
   <div class="results-bar">
     <div class="summary">Personas en planilla: {{ planilla_rows|length }}</div>
+    {% if can_web("asistencias", "crear") %}
+      <a class="btn" href="{{ url_for('asistencias.nuevo', fecha=fecha, desde_planilla=1) }}">Registrar ingreso manual</a>
+    {% endif %}
   </div>
   {% set show_actions = true %}
   <p class="helper-text">Usá «Mover / completar tramos» junto al nombre para arrastrar un tramo completo, dejar un hueco y cargar las fichadas que faltan. Los cambios quedan en borrador hasta guardar la fila. Los botones de cada fichada siguen disponibles para correcciones individuales.</p>
