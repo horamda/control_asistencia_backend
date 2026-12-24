@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Control de Asistencia - API externa de reportes
-  version: 1.3.2
-  description: API de solo lectura para obtener un token temporal y consultar asistencia, justificaciones y vacaciones.
+  version: 1.5.0
+  description: API de solo lectura para obtener un token temporal y consultar asistencia, horas diarias, justificaciones y vacaciones.
 servers:
   - url: https://control-asistencia.up.railway.app/api/v1/external
     description: Produccion
@@ -127,6 +127,58 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/NotConfigured"
+  /horas-extras:
+    get:
+      summary: Consultar jornada, tramos y horas por empleado y dia
+      operationId: listExternalHorasDiarias
+      description: Sectores Operaciones, Almacen y Logistica de Casa Central y Dolores. Maximo 62 dias, sin paginacion.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: empresa_id
+          in: query
+          required: true
+          description: Empresa a consultar.
+          schema:
+            type: integer
+            minimum: 1
+        - name: fecha_desde
+          in: query
+          required: true
+          description: Fecha inicial inclusive.
+          schema:
+            type: string
+            format: date
+        - name: fecha_hasta
+          in: query
+          required: true
+          description: Fecha final inclusive.
+          schema:
+            type: string
+            format: date
+        - $ref: "#/components/parameters/SucursalId"
+        - $ref: "#/components/parameters/EmpleadoId"
+      responses:
+        "200":
+          description: Una fila por empleado y dia
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HorasResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          description: Limite de solicitudes excedido
+        "500":
+          description: No se pudo consultar las horas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "503":
           $ref: "#/components/responses/NotConfigured"
   /reportes/asistencia.csv:
@@ -498,6 +550,118 @@ components:
             $ref: "#/components/schemas/VacacionesMovimiento"
         pagination:
           $ref: "#/components/schemas/Pagination"
+    HorasTramo:
+      type: object
+      required: [ingreso, egreso, minutos, horas, completo, automatico]
+      properties:
+        ingreso:
+          type: string
+          description: Fecha y hora local de Argentina, sin zona.
+          example: "2026-12-01T07:00:00"
+          nullable: true
+        egreso:
+          type: string
+          description: Fecha y hora local de Argentina, sin zona.
+          example: "2026-12-01T07:00:00"
+          nullable: true
+        minutos:
+          type: integer
+          nullable: true
+        horas:
+          type: number
+          nullable: true
+        completo:
+          type: boolean
+          description: false si falta el ingreso o el egreso; el tramo no suma horas.
+        automatico:
+          type: boolean
+          description: true si el egreso lo genero el cierre automatico.
+    HorasDia:
+      type: object
+      properties:
+        empresa_id:
+          type: integer
+        empleado_id:
+          type: integer
+        legajo:
+          type: string
+          nullable: true
+        nombre:
+          type: string
+        apellido:
+          type: string
+        sucursal_id:
+          type: integer
+        sucursal_nombre:
+          type: string
+        sector_id:
+          type: integer
+        sector_nombre:
+          type: string
+        fecha:
+          type: string
+          format: date
+        ingreso:
+          type: string
+          description: Fecha y hora local de Argentina, sin zona.
+          example: "2026-12-01T07:00:00"
+          nullable: true
+        egreso:
+          type: string
+          description: Fecha y hora local de Argentina, sin zona.
+          example: "2026-12-01T07:00:00"
+          nullable: true
+        horas_totales:
+          type: number
+          description: Suma de tramos completos en horas decimales, sin depender del horario ni de la aprobacion.
+          example: 8.0
+        cantidad_tramos:
+          type: integer
+        tramos:
+          type: array
+          items:
+            $ref: "#/components/schemas/HorasTramo"
+        estado_jornada:
+          type: string
+          enum: [normal, revisar, ausente, licencia, descanso, pendiente, fuera]
+        observacion:
+          type: string
+          nullable: true
+        estado_horas_extras:
+          type: string
+          enum: [sin_extras, pendiente, visto_jefe, rechazo_jefe, aprobada, rechazada, liquidada, compensada]
+        minutos_programados:
+          type: integer
+        minutos_fichados:
+          type: integer
+        minutos_trabajados:
+          type: integer
+        minutos_ordinarios:
+          type: integer
+        minutos_excedente:
+          type: integer
+        minutos_extras_aprobados:
+          type: integer
+    HorasResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/HorasDia"
+        count:
+          type: integer
+        calculado_at:
+          type: string
+        fuente:
+          type: string
+          enum: [calculo_en_vivo]
+        fecha_desde:
+          type: string
+          format: date
+        fecha_hasta:
+          type: string
+          format: date
     Error:
       type: object
       required: [error]

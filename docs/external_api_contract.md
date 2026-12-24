@@ -1,16 +1,18 @@
 # Contrato API Externa v1
 
-Version de contrato: 1.4.0
-Fecha de corte: 2026-09-15
+Version de contrato: 1.5.0
+Fecha de corte: 2026-12-23
 Base URL local: `http://localhost:5000`
 Base URL produccion: `https://control-asistencia.up.railway.app`
 Prefijo: `/api/v1/external`
 
-Este documento fija el contrato para aplicaciones externas que necesiten consultar empresas, sucursales, empleados, justificaciones, vacaciones y reportes de asistencia.
+Este documento fija el contrato para aplicaciones externas que necesiten consultar empresas, sucursales, empleados, justificaciones, vacaciones, horas diarias y reportes de asistencia.
 Fuente tecnica: `routes/external_api_routes.py`.
 
-Consulta diaria de horas trabajadas y extras de Logistica (Casa Central y Dolores):
-`GET /api/v1/external/horas-extras`. [Contrato y campos](external_horas_api.md).
+Desde 1.5.0 la consulta diaria de horas, `GET /api/v1/external/horas-extras`, informa la jornada
+fichada de cada empleado por dia: `ingreso`, `egreso`, `horas_totales`, `cantidad_tramos` y `tramos`.
+Son campos agregados: los anteriores conservan nombre y significado. Incluye los sectores Operaciones,
+Almacen y Logistica de Casa Central y Dolores. Ver [endpoint 8](#8-get-apiv1externalhoras-extras).
 
 Desde 1.4.0 tambien admite carga incremental de resultados diarios de KPIs mediante
 `POST /api/v1/external/kpis/resultados`. Requiere habilitar escritura y obtener un
@@ -143,6 +145,11 @@ El mismo `401` se devuelve si el Bearer token es invalido o esta vencido.
   "error": "estado invalido. Use activo, inactivo, suspendido o all."
 }
 ```
+
+### 429 limite de consultas
+
+Por minuto: 5 en `/auth/token`; 30 en `/horas-extras`, `/reportes/asistencia.csv` y `/kpis/resultados`.
+Esperar antes de reintentar.
 
 ## Endpoints
 
@@ -560,6 +567,91 @@ GET /api/v1/external/reportes/asistencia.csv?empresa_id=1&fecha_desde=2026-06-01
 Authorization: Bearer <TOKEN_JWT>
 ```
 
+### 8. `GET /api/v1/external/horas-extras`
+
+Una fila por empleado y por dia, con la jornada segun las fichadas y el estado de las horas extras.
+Referencia completa de campos: [Horas diarias](external_horas_api.md).
+
+#### Query params
+
+| Parametro | Tipo | Default | Descripcion |
+|---|---:|---:|---|
+| `empresa_id` | int | requerido | Empresa a consultar. |
+| `fecha_desde` | date | requerido | Fecha inicial inclusive, formato `YYYY-MM-DD`. |
+| `fecha_hasta` | date | requerido | Fecha final inclusive. Maximo 62 dias por consulta. |
+| `sucursal_id` | int | - | Reduce el alcance a una sucursal. |
+| `empleado_id` | int | - | Reduce el alcance a un empleado. |
+
+No hay paginacion: `data` contiene todo el rango.
+
+#### Ejemplo
+
+```http
+GET /api/v1/external/horas-extras?empresa_id=1&fecha_desde=2026-12-01&fecha_hasta=2026-12-01
+Authorization: Bearer <TOKEN_JWT>
+```
+
+#### Response 200
+
+```json
+{
+  "data": [
+    {
+      "empresa_id": 1,
+      "empleado_id": 7,
+      "legajo": "L001",
+      "nombre": "Juan",
+      "apellido": "Perez",
+      "sucursal_id": 10,
+      "sucursal_nombre": "Dolores",
+      "sector_id": 3,
+      "sector_nombre": "Operaciones",
+      "fecha": "2026-12-01",
+      "ingreso": "2026-12-01T07:00:00",
+      "egreso": "2026-12-01T15:00:00",
+      "horas_totales": 8.0,
+      "cantidad_tramos": 1,
+      "tramos": [
+        {
+          "ingreso": "2026-12-01T07:00:00",
+          "egreso": "2026-12-01T15:00:00",
+          "minutos": 480,
+          "horas": 8.0,
+          "completo": true,
+          "automatico": false
+        }
+      ],
+      "estado_jornada": "normal",
+      "observacion": null,
+      "estado_horas_extras": "sin_extras",
+      "minutos_programados": 480,
+      "minutos_fichados": 480,
+      "minutos_trabajados": 480,
+      "minutos_ordinarios": 480,
+      "minutos_excedente": 0,
+      "minutos_extras_aprobados": 0
+    }
+  ],
+  "count": 1,
+  "calculado_at": "2026-12-02T09:00:00",
+  "fuente": "calculo_en_vivo",
+  "fecha_desde": "2026-12-01",
+  "fecha_hasta": "2026-12-01"
+}
+```
+
+- Para las horas de cada dia usar `horas_totales`: suma los tramos completos, sin mirar el horario asignado
+  ni la aprobacion de extras. El tiempo entre tramos no se suma.
+- Si falta una fichada, el tramo llega con `completo: false`, `minutos` y `horas` en null, y no suma.
+- `automatico: true` indica un egreso puesto por el cierre automatico: suma, pero la salida real no esta confirmada.
+- Un turno nocturno cuenta en el dia del ingreso y su egreso lleva la fecha siguiente. Horas locales de Argentina, sin zona.
+- Una correccion de fichadas cambia el resultado: volver a consultar los dias recientes.
+
+### 9. `POST /api/v1/external/kpis/resultados`
+
+Unico endpoint de escritura. Requiere la escritura habilitada y un token con `kpis:write`.
+Contrato y ejemplos: [Carga de KPIs](external_kpis_api.md).
+
 ## Ejemplos de integracion
 
 ### Login y descarga con curl
@@ -651,7 +743,7 @@ data = res.json()
 - No exponer credenciales en frontend publico, URL, logs ni repositorios.
 - Renovar el token al recibir `401`; el valor default vence a los 60 minutos.
 - Paginacion: si `empleados_pagination.pages` es mayor a `1`, pedir las paginas siguientes con `page=2`, `page=3`, etc.
-- El contrato es solo lectura. No crea, edita ni elimina registros.
+- El contrato es de solo lectura, salvo la carga de resultados de KPIs (`POST /kpis/resultados`).
 - No configurar `EXTERNAL_API_ALLOW_STATIC_KEY` ni `EXTERNAL_API_KEY` para integraciones nuevas.
 
 ## Paquete para entregar al integrador
@@ -660,8 +752,9 @@ Entregar:
 
 1. Este archivo `docs/external_api_contract.md`.
 2. `docs/external_reports_openapi.yaml`, importable en Postman o Swagger.
-3. La Base URL de produccion.
-4. El valor de `EXTERNAL_API_USERNAME`.
-5. La contrasena original usada para generar `EXTERNAL_API_PASSWORD_HASH`.
+3. `docs/external_horas_api.md` si consulta horas y `docs/external_kpis_api.md` si carga KPIs.
+4. La Base URL de produccion.
+5. El valor de `EXTERNAL_API_USERNAME`.
+6. La contrasena original usada para generar `EXTERNAL_API_PASSWORD_HASH`.
 
 Enviar el usuario y la contrasena por un canal seguro, idealmente por canales separados. No entregar `EXTERNAL_API_PASSWORD_HASH`, `EXTERNAL_API_JWT_SECRET`, `JWT_SECRET`, credenciales de Railway ni credenciales de MySQL.
