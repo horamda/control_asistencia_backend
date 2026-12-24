@@ -1,6 +1,8 @@
 # Contrato API Mobile v1
 
-Version de contrato: 1.65.0
+Version de contrato: 1.65.1
+
+- **Actualización documental (1.65.1, 23/12/2026):** se documenta `POST /me/dispositivo`, que la app ya usa, y el OpenAPI incorpora esa ruta y `GET /me/compromiso`. No cambian rutas, campos ni validaciones: Flutter no requiere adaptación. Ver [estado del dispositivo](#37c-post-apiv1mobilemedispositivo).
 
 - **Tareas diarias sin fecha de fin (1.65.0, 19/12/2026):** se programan de lunes a sábado y continúan automáticamente, sin activar la repetición de otras frecuencias. Flutter consume las ejecuciones concretas del servidor; no genera recurrencias ni descarta registros históricos de domingos. No cambian endpoints ni campos JSON. Ver [contrato de tareas](tareas_diarias_mobile.md#repetición-diaria-sin-fecha-de-fin-1650).
 
@@ -2191,6 +2193,23 @@ Los clientes anteriores que solo envian `cantidad_bultos` siguen siendo compatib
 ```
 - Sin datos para su empresa: `anios_disponibles: []` y los tres `indice` en `null`. La app muestra "Todavía no hay
   datos" en lugar de ceros.
+
+#### 37c. `POST /api/v1/mobile/me/dispositivo`
+- Informa batería y conexión del teléfono para la sesión móvil actual. Requiere Bearer.
+- Body: objeto JSON con tres campos opcionales.
+
+  | Campo | Tipo | Valores |
+  |---|---|---|
+  | `bateria_pct` | integer o null | 0 a 100, sin decimales |
+  | `estado_carga` | string o null | `charging`, `full`, `discharging`, `connectedNotCharging` |
+  | `wifi` | boolean o null | `true` si está conectado por wifi |
+
+- Si al menos uno tiene valor, se reemplazan los tres: enviar siempre los disponibles, porque un campo omitido o `null`
+  borra el dato anterior. Si los tres faltan o son `null`, no se guarda nada y también responde 204.
+- Ejemplo: `{"bateria_pct": 82, "estado_carga": "discharging", "wifi": true}`
+- Response 204: sin body.
+- 400 `Estado invalido`: el body no es un objeto JSON o un valor no es válido. 401: JWT ausente o inválido.
+  403 `Sesion movil no disponible`: el token no tiene una sesión móvil asociada o el empleado está inactivo.
 
 #### 38. `GET /api/v1/mobile/me/premios?anio=YYYY`
 - Premios/rankings mensuales obtenidos por el empleado autenticado.

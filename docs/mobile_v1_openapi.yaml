@@ -1,9 +1,12 @@
 openapi: 3.0.3
 info:
   title: FichaYa - API empleados Web y Flutter v1
-  version: 1.54.0
+  version: 1.65.1
   description: |
     API REST compartida para frontend web de empleados, Flutter web y Flutter nativo.
+    Version 1.65.1: se documentan /me/dispositivo y /me/compromiso; sin cambios de comportamiento.
+    Versiones 1.56.0 a 1.65.0: Vacios (/vacios) y Tareas diarias (/tareas). Sus rutas no estan en este archivo; ver vacios_mobile.md, tareas_diarias_mobile.md y fichaya_almacen_flutter.md.
+    Version 1.55.0: indice de compromiso (GET /me/compromiso).
     Version 1.54.0: calidad de la ubicacion opcional en las fichadas (gps_precision_m, gps_simulada, gps_edad_s); solo se guarda, no cambia la validacion.
     Version 1.53.0: vacaciones por semanas completas (lunes feriado: empieza el primer dia habil) y Mi equipo para jefes y duenos (ver, aprobar, cancelaciones); avisos por solicitud. Ver vacaciones_mobile.md.
     Version 1.52.0: Mis reuniones con calendario mensual, dashboard del mes y evolucion (rutas en reuniones_mobile_openapi.yaml; guia reuniones_mobile.md).
@@ -54,6 +57,14 @@ components:
       bearerFormat: JWT
 
   schemas:
+    CompromisoNivel:
+      type: object
+      properties:
+        nombre: {type: string, nullable: true}
+        indice: {type: number, nullable: true, minimum: 0, maximum: 100}
+        calculado: {type: boolean, description: true si es el promedio simple de las areas.}
+        anterior: {type: number, nullable: true}
+        variacion: {type: number, nullable: true}
     SeguridadRankingPersona:
       type: object
       required: [empleado_id, nombre, legajo, cantidad, posicion]
@@ -7165,6 +7176,94 @@ paths:
           format: date
       description: 'Una fila por KPI activo. Acumulado desde el 1 de enero; valores sin resultado son null,
         no cero. Sin sector: sector.id null y kpis vacio. Objetivos between son null.'
+  /me/compromiso:
+    get:
+      summary: Indice de compromiso del area, la sucursal y la empresa propias
+      description: Sin anio, usa el ultimo con datos de la empresa o el actual. Sin dato, indice es null, no cero.
+      parameters:
+      - name: anio
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+      responses:
+        '200':
+          description: Indices del anio.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [anio, anios_disponibles, area, sucursal, empresa]
+                properties:
+                  anio: {type: integer}
+                  anios_disponibles:
+                    type: array
+                    items: {type: integer}
+                  area:
+                    $ref: '#/components/schemas/CompromisoNivel'
+                  sucursal:
+                    $ref: '#/components/schemas/CompromisoNivel'
+                  empresa:
+                    $ref: '#/components/schemas/CompromisoNivel'
+        '400':
+          description: Ano invalido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: JWT ausente, invalido o empleado inactivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: No se pudo obtener el indice de compromiso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /me/dispositivo:
+    post:
+      summary: Informar bateria y conexion del dispositivo de la sesion actual
+      description: Si algun campo tiene valor se reemplazan los tres; uno omitido o null borra el dato anterior. Si todos faltan o son null no se guarda nada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bateria_pct: {type: integer, nullable: true, minimum: 0, maximum: 100}
+                estado_carga:
+                  type: string
+                  nullable: true
+                  enum: [charging, full, discharging, connectedNotCharging, null]
+                wifi: {type: boolean, nullable: true}
+            example: {bateria_pct: 82, estado_carga: discharging, wifi: true}
+      responses:
+        '204':
+          description: Estado recibido; sin body.
+        '400':
+          description: Body o valores invalidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: JWT ausente o invalido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Token sin sesion movil asociada o empleado inactivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /me/premios:
     get:
       summary: Premios mensuales propios

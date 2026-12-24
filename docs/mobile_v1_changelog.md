@@ -1,3 +1,9 @@
+## 1.65.1 — 2026-12-23
+
+- Solo documentación: se agrega `POST /me/dispositivo` (batería, carga y wifi de la sesión), ya usado por la app.
+- El OpenAPI general pasa de 1.54.0 a 1.65.1 e incorpora `/me/dispositivo` y `/me/compromiso`. Tareas y Vacíos siguen en sus [guías](fichaya_almacen_flutter.md).
+- Mobile: sin cambios en rutas, campos ni validaciones; Flutter no requiere adaptación.
+
 ## 1.65.0 — 2026-12-19
 
 - Tareas diarias: lunes a sábado, sin domingos nuevos y sin fecha de fin. Se repiten aunque el plan no active la repetición de otras frecuencias.
