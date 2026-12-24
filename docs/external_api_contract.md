@@ -1,13 +1,16 @@
 # Contrato API Externa v1
 
-Version de contrato: 1.5.0
-Fecha de corte: 2026-12-23
+Version de contrato: 1.6.0
+Fecha de corte: 2026-12-24
 Base URL local: `http://localhost:5000`
 Base URL produccion: `https://control-asistencia.up.railway.app`
 Prefijo: `/api/v1/external`
 
 Este documento fija el contrato para aplicaciones externas que necesiten consultar empresas, sucursales, empleados, justificaciones, vacaciones, horas diarias y reportes de asistencia.
 Fuente tecnica: `routes/external_api_routes.py`.
+
+Desde 1.6.0 se puede consultar el calendario compartido de feriados y dias no laborables
+mediante `GET /api/v1/external/dias-no-laborables` (alias: `/api/v1/external/feriados`).
 
 Desde 1.5.0 la consulta diaria de horas, `GET /api/v1/external/horas-extras`, informa la jornada
 fichada de cada empleado por dia: `ingreso`, `egreso`, `horas_totales`, `cantidad_tramos` y `tramos`.
@@ -651,6 +654,44 @@ Authorization: Bearer <TOKEN_JWT>
 
 Unico endpoint de escritura. Requiere la escritura habilitada y un token con `kpis:write`.
 Contrato y ejemplos: [Carga de KPIs](external_kpis_api.md).
+
+### 9. GET /api/v1/external/dias-no-laborables
+
+Alias equivalente: `GET /api/v1/external/feriados`. Usa la misma autenticacion de lectura.
+Devuelve los registros del calendario del reporte mensual, incluidos los feriados cargados alli.
+No consulta calendarios externos ni infiere si un registro es feriado nacional o dia no laborable:
+la fuente actual no distingue esas categorias. Ambos endpoints devuelven el mismo contenido.
+
+Filtros opcionales: `fecha_desde` y `fecha_hasta` (YYYY-MM-DD, inclusivos),
+`empresa_id`, `sucursal_id`, `sector_id` (enteros positivos), `page` (1 por defecto)
+y `per_page` (100 por defecto, maximo 500).
+
+Cada filtro de ambito incluye el ID solicitado y los registros generales (`0`) de ese nivel.
+Sin un filtro se incluyen todos los valores de ese nivel: para consultar el calendario aplicable
+a una persona, enviar su empresa, sucursal y sector. Sin filtros se lista todo el calendario.
+Los IDs devueltos conservan el ambito original; `0` significa que no hay restriccion en ese nivel.
+Se devuelve una fila por registro, ordenada por fecha e ID; puede haber varias filas para una
+misma fecha con distintos ambitos. Para contar dias, deduplicar por fecha tras aplicar los filtros.
+`motivo` puede ser `null`. No incluye fines de semana que no esten cargados en el calendario.
+
+```http
+GET /api/v1/external/dias-no-laborables?empresa_id=1&sucursal_id=2&sector_id=3&fecha_desde=2026-12-01&fecha_hasta=2026-12-31
+Authorization: Bearer <TOKEN_JWT>
+```
+
+Ejemplo de respuesta (si Navidad esta cargada como dia general):
+
+```json
+{
+  "data": [
+    {"id": 1, "fecha": "2026-12-25", "motivo": "Navidad", "empresa_id": 0, "sucursal_id": 0, "sector_id": 0}
+  ],
+  "pagination": {"page": 1, "per_page": 100, "total": 1, "pages": 1}
+}
+```
+
+Sin coincidencias devuelve `data: []` y total 0. Parametros invalidos o rango invertido:
+400; credenciales ausentes o invalidas: 401. Solo consulta; no modifica el calendario.
 
 ## Ejemplos de integracion
 

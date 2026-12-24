@@ -10,6 +10,7 @@ from repositories.asistencia_marca_repository import (
     get_for_export_admin as get_marcas_admin_export,
 )
 from repositories.external_api_repository import (
+    list_dias_no_laborables as list_dias_no_laborables_external,
     get_empresas as get_empresas_external,
     get_sucursales as get_sucursales_external,
     list_justificaciones as list_justificaciones_external,
@@ -583,6 +584,30 @@ def vacaciones_movimientos():
     data = [_serialize_row(row) for row in rows]
     return jsonify({
         "data": data,
+        "pagination": _pagination(params["page"], params["per_page"], total),
+    })
+
+
+@external_api_bp.get("/dias-no-laborables")
+@external_api_bp.get("/feriados")
+def dias_no_laborables():
+    params = {}
+    for name in ("empresa_id", "sucursal_id", "sector_id"):
+        params[name], error = _parse_optional_int(name)
+        if error:
+            return jsonify({"error": error}), 400
+    for name in ("fecha_desde", "fecha_hasta"):
+        params[name], error = _parse_optional_date(name)
+        if error:
+            return jsonify({"error": error}), 400
+    if params["fecha_desde"] and params["fecha_hasta"] and params["fecha_desde"] > params["fecha_hasta"]:
+        return jsonify({"error": "fecha_desde no puede ser posterior a fecha_hasta."}), 400
+    params["page"], params["per_page"], error = _parse_page()
+    if error:
+        return jsonify({"error": error}), 400
+    rows, total = list_dias_no_laborables_external(**params)
+    return jsonify({
+        "data": [_serialize_row(row) for row in rows],
         "pagination": _pagination(params["page"], params["per_page"], total),
     })
 

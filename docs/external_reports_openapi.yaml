@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Control de Asistencia - API externa de reportes
-  version: 1.5.0
+  version: 1.6.0
   description: API de solo lectura para obtener un token temporal y consultar asistencia, horas diarias, justificaciones y vacaciones.
 servers:
   - url: https://control-asistencia.up.railway.app/api/v1/external
@@ -9,6 +9,40 @@ servers:
   - url: http://localhost:5000/api/v1/external
     description: Desarrollo local
 paths:
+  /dias-no-laborables:
+    get:
+      summary: Consultar calendario de feriados y dias no laborables
+      description: >-
+        Calendario del reporte mensual. Cada filtro de ambito incluye el ID y el valor
+        general 0; sin filtro se incluyen todos los valores de ese nivel. Enviar empresa,
+        sucursal y sector para obtener los dias aplicables a ese ambito. Una fila por
+        registro, ordenada por fecha e ID; una fecha puede tener varios ambitos.
+        No distingue feriados nacionales de otros dias no laborables.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EmpresaId"
+        - $ref: "#/components/parameters/SucursalId"
+        - $ref: "#/components/parameters/SectorId"
+        - $ref: "#/components/parameters/FechaDesde"
+        - $ref: "#/components/parameters/FechaHasta"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Calendario paginado; fechas de filtro inclusivas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiasNoLaborablesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/NotConfigured"
+  /feriados:
+    $ref: "#/paths/~1dias-no-laborables"
   /auth/token:
     post:
       summary: Obtener token de acceso
@@ -332,6 +366,37 @@ components:
         maximum: 500
         default: 100
   schemas:
+    DiaNoLaborable:
+      type: object
+      required: [id, fecha, motivo, empresa_id, sucursal_id, sector_id]
+      properties:
+        id:
+          type: integer
+        fecha:
+          type: string
+          format: date
+        motivo:
+          type: string
+          nullable: true
+        empresa_id:
+          type: integer
+          description: 0 indica todas las empresas
+        sucursal_id:
+          type: integer
+          description: 0 indica todas las sucursales del ambito
+        sector_id:
+          type: integer
+          description: 0 indica todos los sectores del ambito
+    DiasNoLaborablesResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiaNoLaborable"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
     TokenRequest:
       type: object
       required: [username, password]

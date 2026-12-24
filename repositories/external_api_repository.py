@@ -1,6 +1,41 @@
 from extensions import get_db
 
 
+def list_dias_no_laborables(
+    *, page=1, per_page=100, empresa_id=None, sucursal_id=None,
+    sector_id=None, fecha_desde=None, fecha_hasta=None,
+):
+    """Calendario compartido: cada filtro incluye tambien su ambito general (0)."""
+    where, params = [], []
+    for column, value in (("empresa_id", empresa_id), ("sucursal_id", sucursal_id), ("sector_id", sector_id)):
+        if value is not None:
+            where.append(f"d.{column} IN (0, %s)")
+            params.append(int(value))
+    if fecha_desde:
+        where.append("d.fecha >= %s")
+        params.append(fecha_desde)
+    if fecha_hasta:
+        where.append("d.fecha <= %s")
+        params.append(fecha_hasta)
+    where_sql = " WHERE " + " AND ".join(where) if where else ""
+    from_sql = " FROM asistencia_dias_no_laborables d" + where_sql
+    db = get_db()
+    cursor = db.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT d.id, d.fecha, d.motivo, d.empresa_id, d.sucursal_id, d.sector_id"
+            + from_sql + " ORDER BY d.fecha, d.id LIMIT %s OFFSET %s",
+            (*params, per_page, (page - 1) * per_page),
+        )
+        rows = cursor.fetchall()
+        cursor.execute("SELECT COUNT(*) AS total" + from_sql, tuple(params))
+        total = int((cursor.fetchone() or {}).get("total") or 0)
+        return rows, total
+    finally:
+        cursor.close()
+        db.close()
+
+
 def _in_clause(values: list) -> str:
     return ",".join(["%s"] * len(values))
 

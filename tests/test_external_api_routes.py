@@ -1,7 +1,90 @@
 import app as app_module
+import datetime
+import sqlite3
 import pytest
 import routes.external_api_routes as external_routes
 from werkzeug.security import generate_password_hash
+
+
+@pytest.mark.parametrize("path", ["dias-no-laborables", "feriados"])
+def test_external_calendario_auth_filters_and_dates(monkeypatch, path):
+    client = _build_client(monkeypatch)
+    url = "/api/v1/external/" + path
+    calls = []
+    monkeypatch.setattr(external_routes, "list_dias_no_laborables_external", lambda **kw: calls.append(kw) or ([{
+        "id": 1, "fecha": datetime.date(2026, 12, 25), "motivo": "Navidad",
+        "empresa_id": 0, "sucursal_id": 0, "sector_id": 0,
+    }], 1))
+    assert client.get(url).status_code == 401
+    headers = {"X-API-Key": "secret-api-key"}
+    for query in ("empresa_id=0", "sucursal_id=-1", "sector_id=no", "fecha_desde=bad",
+                  "fecha_hasta=2026-02-30", "fecha_desde=2026-12-31&fecha_hasta=2026-12-01",
+                  "page=0", "per_page=no"):
+        assert client.get(url + "?" + query, headers=headers).status_code == 400
+    assert calls == []
+    response = client.get(url + "?empresa_id=1&sucursal_id=2&sector_id=3&fecha_desde=2026-12-01&fecha_hasta=2026-12-31", headers=headers)
+    assert response.status_code == 200
+    assert response.json["data"][0]["fecha"] == "2026-12-25"
+    assert response.json["pagination"] == {"page": 1, "per_page": 100, "total": 1, "pages": 1}
+    assert calls == [dict(empresa_id=1, sucursal_id=2, sector_id=3, fecha_desde="2026-12-01",
+                          fecha_hasta="2026-12-31", page=1, per_page=100)]
+
+
+def test_external_calendario_repository_scopes_dates_pagination(monkeypatch):
+    from repositories import external_api_repository as repo
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    connection.execute("CREATE TABLE asistencia_dias_no_laborables (id INTEGER, fecha TEXT, motivo TEXT, empresa_id INTEGER, sucursal_id INTEGER, sector_id INTEGER)")
+    connection.executemany("INSERT INTO asistencia_dias_no_laborables VALUES (?, ?, ?, ?, ?, ?)", [
+        (1, "2026-12-25", "Navidad", 0, 0, 0),
+        (2, "2026-12-25", None, 1, 0, 0),
+        (3, "2026-12-26", "Sucursal", 1, 2, 0),
+        (4, "2026-12-26", "Sector", 1, 0, 3),
+        (5, "2026-12-27", "Combinado", 1, 2, 3),
+        (6, "2026-12-25", "Otra empresa", 9, 0, 0),
+        (7, "2026-12-25", "Otra sucursal", 1, 9, 0),
+        (8, "2026-12-25", "Otro sector", 1, 0, 9),
+        (9, "2027-01-01", "Fuera de rango", 0, 0, 0),
+    ])
+
+    class Cursor:
+        def __init__(self):
+            self.cursor = connection.cursor()
+
+        def execute(self, sql, params):
+            self.cursor.execute(sql.replace("%s", "?"), params)
+
+        def fetchall(self):
+            return [dict(row) for row in self.cursor.fetchall()]
+
+        def fetchone(self):
+            return dict(self.cursor.fetchone())
+
+        def close(self):
+            self.cursor.close()
+
+    class Database:
+        def cursor(self, **kwargs):
+            return Cursor()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(repo, "get_db", Database)
+    try:
+        filters = dict(empresa_id=1, sucursal_id=2, sector_id=3,
+                       fecha_desde="2026-12-25", fecha_hasta="2026-12-27")
+        rows, total = repo.list_dias_no_laborables(**filters)
+        assert [row["id"] for row in rows] == [1, 2, 3, 4, 5]
+        assert total == 5
+        rows, total = repo.list_dias_no_laborables(**filters, page=2, per_page=2)
+        assert [row["id"] for row in rows] == [3, 4]
+        assert total == 5
+        assert repo.list_dias_no_laborables(**filters, page=4, per_page=2) == ([], 5)
+        assert repo.list_dias_no_laborables()[1] == 9
+        assert repo.list_dias_no_laborables(fecha_desde="2028-01-01") == ([], 0)
+    finally:
+        connection.close()
 
 
 def test_external_horas_auth_validation_and_response(monkeypatch):
