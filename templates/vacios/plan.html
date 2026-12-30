@@ -7,11 +7,19 @@
 <h3>Pallets disponibles</h3><div class="cv-grid">{% for kind, label in [('propios','Propios'),('mixtos','Mixtos'),('competencia','Competencia')] %}<label>{{ label }}<input name="pallets_{{ kind }}" data-available="{{ kind }}" type="number" min="0" max="1000000" value="0" required></label>{% endfor %}</div>
 <h2>Distribuir entre operarios</h2><p class="cv-muted">El tipo queda fijado por el supervisor. El operario registra inicio, pausas, cantidad real, observaciones y evidencias de cada asignación.</p>
 <label>Personal a mostrar<select id="cv-team"><option value="almacen">Almacén · Operario interno (predeterminado)</option><option value="todos">Todo el personal de la sucursal</option></select></label>
-<div class="cv-actions"><button class="btn btn-secondary" type="button" id="cv-distribute">Repartir cada tipo entre seleccionados</button><span id="cv-balance" aria-live="polite"></span></div>
+<div class="cv-actions">
+  <button class="btn btn-secondary" type="button" id="cv-select-all">Seleccionar visibles</button>
+  <button class="btn btn-secondary" type="button" id="cv-select-none">Quitar selección</button>
+  <label>Repartir<select id="cv-distribute-kind"><option value="todos">Todos los tipos</option><option value="propios">Propios</option><option value="mixtos">Mixtos</option><option value="competencia">Competencia</option></select></label>
+  <button class="btn btn-secondary" type="button" id="cv-distribute">Repartir saldo entre seleccionados</button>
+</div>
+<p class="cv-muted">El reparto agrega los pallets sin asignar y conserva las cantidades cargadas. Las casillas seleccionan a quién repartir; se guardan todas las cantidades mayores a cero del personal mostrado.</p>
+<div class="cv-grid cv-plan-balances" aria-live="polite">{% for kind, label in [('propios','Propios'),('mixtos','Mixtos'),('competencia','Competencia')] %}<div class="cv-card"><strong>{{ label }}</strong><p data-balance="{{ kind }}">0 asignados · 0 sin asignar</p></div>{% endfor %}</div>
+<p id="cv-balance" role="status" aria-live="polite"></p>
 <div class="cv-scroll table-responsive"><table><thead><tr><th>Seleccionar</th><th>Operario</th><th>Propios</th><th>Mixtos</th><th>Competencia</th><th>Total pallets</th></tr></thead><tbody>
 {% for e in employees %}<tr data-branch="{{ e.sucursal_id }}" data-default="{{ 1 if e.predeterminado else 0 }}" {% if not e.predeterminado %}hidden{% endif %}><td><input type="checkbox" class="cv-select" aria-label="Seleccionar {{ e.apellido }} {{ e.nombre }}"></td><td>{{ e.apellido }} {{ e.nombre }}<br><small>{{ e.sucursal_nombre }} · {{ e.sector_nombre or 'Sin sector' }} · {{ e.puesto_nombre or 'Sin puesto' }}</small></td>
 {% for kind in ['propios','mixtos','competencia'] %}<td><input type="number" class="cv-qty" data-kind="{{ kind }}" name="cantidad_{{ e.id }}_{{ kind }}" value="0" min="0" max="1000000" required aria-label="Pallets {{ kind }} de {{ e.apellido }} {{ e.nombre }}"></td>{% endfor %}<td data-row-total>0</td></tr>{% endfor %}
 </tbody></table><p id="cv-empty-team" class="cv-muted" hidden>No hay operarios para esta sucursal y filtro. Podés mostrar todo el personal de la sucursal.</p></div>
-<div class="cv-actions"><button class="btn">Crear plan y asignaciones</button></div>
+<div class="cv-actions"><button class="btn" id="cv-plan-submit">Revisar y crear asignaciones</button></div>
 </form><script src="{{ url_for('static', filename='js/vacios.js') }}" defer></script>
 {% endblock %}

@@ -12,6 +12,7 @@ Flujo completo:
 """
 
 import app as app_module
+import pytest
 import routes.mobile_v1_routes as mobile_routes
 import web.app_version.app_version_routes as app_version_routes
 import web.auth.decorators as auth_decorators
@@ -44,6 +45,54 @@ def _fake_config(platform="android", version_minima="2.0.0", version_recomendada
         "url_descarga": url_descarga,
         "mensaje": mensaje,
     }
+
+
+class TestDescargarApp:
+    def test_requires_panel_session(self, monkeypatch):
+        client = _build_client(monkeypatch)
+        response = client.get("/descargar-app")
+        assert response.status_code == 302
+        assert "/login" in response.headers["Location"]
+
+    def test_panel_user_can_download_without_version_admin_permission(self, monkeypatch):
+        client = _build_client(monkeypatch)
+        with client.session_transaction() as sess:
+            sess["user_id"] = 2
+            sess["user_role"] = "supervisor"
+        monkeypatch.setattr(auth_decorators, "can_access_module", lambda *a, **kw: False)
+        monkeypatch.setattr(app_version_routes, "get_version_config", lambda platform:
+                            _fake_config(url_descarga="https://drive.google.com/file/d/app/view") if platform == "android" else None)
+        response = client.get("/descargar-app")
+        html = response.get_data(as_text=True)
+        assert response.status_code == 200
+        assert 'href="https://drive.google.com/file/d/app/view"' in html
+        assert 'href="/descargar-app"' in html
+        assert "Descargar para Android" in html
+        assert "iPhone / iPad todavía no está disponible" in html
+        assert "Los enlaces se administran" not in html
+
+    @pytest.mark.parametrize("url", [None, "", "javascript:alert(1)", "data:text/html,test", "https://[invalid"])
+    def test_missing_or_unsafe_download_is_not_linked(self, monkeypatch, url):
+        client = _build_client(monkeypatch)
+        _login_admin(client)
+        monkeypatch.setattr(auth_decorators, "can_access_module", lambda *a, **kw: True)
+        monkeypatch.setattr(app_version_routes, "get_version_config", lambda platform: _fake_config(url_descarga=url))
+        response = client.get("/descargar-app")
+        html = response.get_data(as_text=True)
+        assert response.status_code == 200
+        assert "Android todavía no está disponible" in html
+        assert 'class="btn app-download-button"' not in html
+        assert 'href="/app-version/"' in html
+
+    def test_ios_uses_its_own_configured_link(self, monkeypatch):
+        client = _build_client(monkeypatch)
+        _login_admin(client)
+        monkeypatch.setattr(app_version_routes, "get_version_config", lambda platform:
+                            _fake_config(url_descarga="https://apps.apple.com/app/example") if platform == "ios" else None)
+        response = client.get("/descargar-app")
+        assert response.status_code == 200
+        assert b'href="https://apps.apple.com/app/example"' in response.data
+        assert b"Descargar para Android" not in response.data
 
 
 # ── Mobile API: GET /api/v1/mobile/version ────────────────────────────────────

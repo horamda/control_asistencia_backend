@@ -299,7 +299,7 @@ def save_reason(empresa_id, data):
             repo.insert(c, 'cv_motivos', dict(empresa_id=empresa_id, nombre=name, requiere_observacion=required, activo=active))
 
 
-def cancel(empresa_id, actor_id, task_id, data):
+def cancel(empresa_id, actor_id, task_id, data, *, allow_approved=False):
     reason = text_field(data, 'motivo', 2000)
     revision = integer(data.get('revision'), 'Revisión')
     with repo.transaction() as c:
@@ -308,8 +308,10 @@ def cancel(empresa_id, actor_id, task_id, data):
             raise VaciosError('Asignación no encontrada.', 404)
         if task['revision'] != revision:
             raise VaciosError('La asignación cambió. Recargue antes de anular.', 409)
-        if task['estado'] not in ('pendiente', 'en_curso', 'pausada', 'finalizada'):
-            raise VaciosError('No puede anular una asignación aprobada o ya anulada.', 409)
+        if task['estado'] == 'aprobada' and not allow_approved:
+            raise VaciosError('Para anular una tarea aprobada necesita permiso de aprobación.', 403)
+        if task['estado'] not in ('pendiente', 'en_curso', 'pausada', 'finalizada', 'aprobada'):
+            raise VaciosError('La asignación ya está anulada.', 409)
         now = now_local()
         c.execute('UPDATE cv_pausas SET fin=%s WHERE tarea_id=%s AND fin IS NULL', (now, task_id))
         c.execute('UPDATE cv_tramos SET fin=%s WHERE tarea_id=%s AND fin IS NULL', (now, task_id))
@@ -322,6 +324,46 @@ def cancel(empresa_id, actor_id, task_id, data):
                 f'Clasificación de {task["pallets_asignados"]} pallets: asignación anulada. Consultá el motivo en el detalle.',
                 {'asignacion_id': task_id, 'ruta': f'/vacios/{task_id}', 'accion': 'cancelada'},
                 f'cv:{task_id}:{revision + 1}:cancelada')
+
+
+def _approve(c, empresa_id, actor_id, task, revision):
+    if task['revision'] != revision:
+        raise VaciosError(f"La asignación #{task['id']} cambió. Recargue la lista.", 409)
+    if task['estado'] != 'finalizada':
+        raise VaciosError('Solo se aprueban tareas finalizadas.', 409)
+    task_id = task['id']
+    c.execute("UPDATE cv_tareas SET estado='aprobada', revision=revision+1 WHERE id=%s", (task_id,))
+    from services.push_service import encolar
+    message = (f"Se aprobó tu clasificación de {task['cajones_reales'] / 50:g} pallets."
+               if task.get('cajones_reales') is not None else 'Se aprobó tu clasificación de vacíos.')
+    encolar(c, empresa_id, [task['empleado_id']], 'vacios_asignacion', 'Asignación aprobada',
+            message,
+            {'asignacion_id': task_id, 'ruta': f'/vacios/{task_id}', 'accion': 'aprobada'},
+            f'cv:{task_id}:{revision + 1}:aprobada', push=False)
+    audit(c, task_id, 'web', actor_id, 'revisar', {'revision': revision})
+
+
+def approve_batch(empresa_id, actor_id, selections):
+    if not selections or len(selections) > 100:
+        raise VaciosError('Seleccione entre 1 y 100 asignaciones para aprobar.')
+    parsed = {}
+    for value in selections:
+        parts = str(value).split(':')
+        if len(parts) != 2:
+            raise VaciosError('Selección inválida. Recargue la lista.')
+        task_id = integer(parts[0], 'Asignación', 1, 9223372036854775807)
+        revision = integer(parts[1], 'Revisión')
+        if task_id in parsed:
+            raise VaciosError('No repita una asignación.')
+        parsed[task_id] = revision
+    # Una sola transacción: un conflicto revierte también auditoría y notificaciones.
+    with repo.transaction() as c:
+        for task_id, revision in sorted(parsed.items()):
+            task = repo.detail(c, task_id, empresa_id, lock=True)
+            if not task:
+                raise VaciosError('Asignación no encontrada.', 404)
+            _approve(c, empresa_id, actor_id, task, revision)
+    return len(parsed)
 
 
 def review(empresa_id, actor_id, task_id, data):
@@ -342,14 +384,8 @@ def review(empresa_id, actor_id, task_id, data):
                 raise VaciosError('Faltante no encontrado.', 404)
             c.execute('UPDATE cv_reportes SET estado=%s, resolucion=%s WHERE id=%s', (status, note, rid))
         else:
-            if task['estado'] != 'finalizada':
-                raise VaciosError('Solo se aprueban tareas finalizadas.', 409)
-            c.execute("UPDATE cv_tareas SET estado='aprobada' WHERE id=%s", (task_id,))
-            from services.push_service import encolar
-            encolar(c, empresa_id, [task['empleado_id']], 'vacios_asignacion', 'Asignación aprobada',
-                    f"Se aprobó tu clasificación de {task['pallets_asignados']} pallets.",
-                    {'asignacion_id': task_id, 'ruta': f'/vacios/{task_id}', 'accion': 'aprobada'},
-                    f'cv:{task_id}:{revision + 1}:aprobada', push=False)
+            _approve(c, empresa_id, actor_id, task, revision)
+            return
         c.execute('UPDATE cv_tareas SET revision=revision+1 WHERE id=%s', (task_id,))
         audit(c, task_id, 'web', actor_id, 'revisar', {k: v for k, v in data.items() if k != 'csrf_token'})
 
@@ -374,9 +410,14 @@ def dashboard(empresa_id, desde, hasta):
             continue
         group = groups.setdefault(task['empleado_id'], dict(empleado_id=task['empleado_id'], nombre=task['empleado_nombre'], asignados=0,
             aprobados=0, cajones=0, segundos=0, pausas=0, pendientes_revision=0, historicos=0,
+            pallets_pendientes_aprobacion=0, pallets_realizados=0,
             tipos={k: dict(tipo=k, pallets=0, segundos=0, pausas=0, esperado=0, sin_objetivo=False, asignados=0, aprobados=0, cajones_planificados=0) for k in TIPOS}))
         group['asignados'] += task['pallets_asignados']
         group['pendientes_revision'] += task['estado'] == 'finalizada'
+        if task['estado'] in ('finalizada', 'aprobada'):
+            group['pallets_realizados'] += task['metricas']['pallets_reales'] or 0
+        if task['estado'] == 'finalizada':
+            group['pallets_pendientes_aprobacion'] += task['metricas']['pallets_reales'] or 0
         if task['modo_registro'] == 'por_tipo':
             typed = group['tipos'][task['tipo']]
             typed['asignados'] += task['pallets_asignados']
@@ -416,7 +457,7 @@ def dashboard(empresa_id, desde, hasta):
         expected = sum(t['esperado'] for t in group['tipos'])
         group['rendimiento'] = round(expected / group['segundos'] * 100, 1) if comparable and group['segundos'] else None
         group['desvio'] = group['segundos'] - expected if comparable else None
-    return rows, list(groups.values())
+    return rows, sorted(groups.values(), key=lambda group: group['nombre'].strip().casefold())
 
 
 def type_dashboard(groups):

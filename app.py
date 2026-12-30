@@ -53,7 +53,7 @@ from web.legajos.legajo_tipos_evento_routes import legajo_tipos_evento_bp
 from web.kpis_sectoriales.kpis_sectoriales_routes import kpis_sectoriales_bp
 from web.compromiso.compromiso_routes import compromiso_bp
 from web.premios_concursos.premios_concursos_routes import premios_concursos_bp
-from web.app_version.app_version_routes import app_version_bp
+from web.app_version.app_version_routes import app_download_bp, app_version_bp
 from web.feedback.feedback_routes import feedback_web_bp
 from web.skap.skap_routes import skap_web_bp
 from web.skap.matriz_routes import skap_matriz_bp
@@ -179,6 +179,7 @@ BLUEPRINTS = (
     compromiso_bp,
     premios_concursos_bp,
     app_version_bp,
+    app_download_bp,
     trivia_admin_bp,
     trivia_ia_bp,
     ia_config_bp,

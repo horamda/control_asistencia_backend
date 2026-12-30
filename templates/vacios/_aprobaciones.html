@@ -1,0 +1,37 @@
+{% if can_web('clasificacion_vacios', 'aprobar') %}
+{% set pendientes = rows|selectattr('estado', 'equalto', 'finalizada')|list %}
+<section class="cv-card" id="cv-approvals">
+  <h2>Listas para aprobar <span class="chip">{{ pendientes|length }}</span></h2>
+  <p>Revisá cantidades, tiempos y observaciones del período consultado. Podés aprobar hasta 100 asignaciones juntas; los faltantes se resuelven desde el detalle.</p>
+  {% if pendientes %}
+  <form method="post" action="{{ url_for('vacios_web.approve_selected') }}" id="cv-approve-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="empresa_id" value="{{ empresa_id }}">
+    <input type="hidden" name="desde" value="{{ desde }}">
+    <input type="hidden" name="hasta" value="{{ hasta }}">
+    <div class="cv-actions">
+      <button type="button" class="btn btn-secondary" id="cv-approve-all">Seleccionar hasta 100</button>
+      <button type="button" class="btn btn-secondary" id="cv-approve-none">Quitar selección</button>
+      <span id="cv-approve-summary" role="status" aria-live="polite">Ninguna seleccionada</span>
+    </div>
+    <div class="cv-scroll table-responsive"><table>
+      <thead><tr><th>Seleccionar</th><th>Fecha / operario</th><th>Tipo</th><th>Asignados</th><th>Realizados</th><th>Tiempo efectivo</th><th>Observación</th><th>Revisar</th></tr></thead>
+      <tbody>{% for r in pendientes %}
+        <tr>
+          <td><input type="checkbox" name="asignaciones" value="{{ r.id }}:{{ r.revision }}" data-pallets="{{ r.metricas.pallets_reales or 0 }}" aria-label="Aprobar asignación {{ r.id }} de {{ r.empleado_nombre }}"></td>
+          <td>{{ r.fecha }}<br><strong>{{ r.empleado_nombre }}</strong><br>#{{ r.id }}</td>
+          <td>{{ 'Por tramos' if r.modo_registro == 'tramos' else (r.tipo or 'Sin tipo') }}</td>
+          <td>{{ r.pallets_asignados }}</td>
+          <td><strong>{{ r.metricas.pallets_reales if r.metricas.pallets_reales is not none else '—' }}</strong>{% if r.metricas.pallets_reales != r.pallets_asignados %}<br><span class="cv-status-amarillo">Difiere de lo asignado</span>{% endif %}</td>
+          <td>{{ (r.metricas.segundos_efectivos / 60)|round(1) }} min</td>
+          <td class="cv-note">{{ r.observacion_cierre or 'Sin observaciones de cierre' }}</td>
+          <td><a href="{{ url_for('vacios_web.detail', task_id=r.id, empresa_id=empresa_id) }}" target="_blank" rel="noopener">Ver detalle</a></td>
+        </tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <div class="cv-actions"><button class="btn" id="cv-approve-submit">Aprobar seleccionadas</button></div>
+  </form>
+  <script src="{{ url_for('static', filename='js/vacios_aprobaciones.js') }}" defer></script>
+  {% else %}<p class="cv-muted">No hay tareas finalizadas pendientes de aprobación en este período.</p>{% endif %}
+</section>
+{% endif %}

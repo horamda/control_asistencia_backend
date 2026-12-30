@@ -1,4 +1,3 @@
-from datetime import timedelta
 from uuid import uuid4
 import unicodedata
 
@@ -8,7 +7,7 @@ from mysql.connector import IntegrityError
 from repositories import vacios_repository as repo
 from routes.vacios_routes import private_photo
 from services import vacios_service as service
-from web.auth.decorators import permission_required
+from web.auth.decorators import can_access_module, permission_required
 from web.carga.carga_routes import scope
 
 vacios_web_bp = Blueprint('vacios_web', __name__, url_prefix='/clasificacion-vacios')
@@ -48,7 +47,7 @@ def conflict(error):
 def index():
     empresa_id, empresas = scope()
     today = service.now_local().date()
-    desde = service.date_field(request.args.get('desde', str(today - timedelta(days=30))))
+    desde = service.date_field(request.args.get('desde', str(today)))
     hasta = service.date_field(request.args.get('hasta', str(today)))
     if desde > hasta or (hasta - desde).days > 366:
         raise service.VaciosError('Seleccione un período de hasta 366 días, con Desde anterior a Hasta.')
@@ -90,7 +89,8 @@ def plan():
             FROM empleados e JOIN sucursales s ON s.id=e.sucursal_id
             LEFT JOIN sectores se ON se.id=e.sector_id AND se.empresa_id=e.empresa_id
             LEFT JOIN puestos p ON p.id=e.puesto_id AND p.empresa_id=e.empresa_id
-            WHERE e.empresa_id=%s AND e.activo=1 ORDER BY e.apellido, e.nombre''', (empresa_id,))
+            WHERE e.empresa_id=%s AND e.activo=1
+            ORDER BY TRIM(e.apellido), TRIM(e.nombre), e.id''', (empresa_id,))
     for employee in employees:
         employee['predeterminado'] = default_warehouse_employee(employee)
     return render_template('vacios/plan.html', empresa_id=empresa_id, branches=branches, employees=employees, today=service.now_local().date())
@@ -138,9 +138,28 @@ def review(task_id):
 @permission_required('clasificacion_vacios', 'editar')
 def cancel(task_id):
     empresa_id, _ = scope()
-    service.cancel(empresa_id, session['user_id'], task_id, request.form)
-    flash('Asignación anulada. Se conservaron sus tiempos, faltantes y evidencias.', 'success')
+    service.cancel(empresa_id, session['user_id'], task_id, request.form,
+                   allow_approved=can_access_module(session['user_id'], 'clasificacion_vacios', 'aprobar'))
+    flash('Asignación anulada. No suma pallets ni horas al KPI. Se conserva su historial.', 'success')
     return redirect(url_for('vacios_web.detail', task_id=task_id, empresa_id=empresa_id))
+
+
+@vacios_web_bp.post('/aprobar-seleccionadas')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'aprobar')
+def approve_selected():
+    empresa_id, _ = scope()
+    desde = service.date_field(request.form.get('desde'))
+    hasta = service.date_field(request.form.get('hasta'))
+    if desde > hasta or (hasta - desde).days > 366:
+        raise service.VaciosError('Seleccione un período válido de hasta 366 días.')
+    try:
+        count = service.approve_batch(empresa_id, session['user_id'], request.form.getlist('asignaciones'))
+    except service.VaciosError as exc:
+        flash(f'No se aprobó ninguna asignación: {exc}', 'error')
+    else:
+        flash(f'{count} asignaciones aprobadas con su producción y tiempos.', 'success')
+    return redirect(url_for('vacios_web.index', empresa_id=empresa_id, desde=desde, hasta=hasta, _anchor='cv-approvals'))
 
 
 @vacios_web_bp.get('/motivos')

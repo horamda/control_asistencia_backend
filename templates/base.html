@@ -86,6 +86,10 @@
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
                 Inicio
               </a>
+              <a class="nav-link nav-link-icon" href="{{ url_for('app_download.descargar') }}">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg>
+                Descargar app
+              </a>
             </div>
 
             {% if (can_web("asistencias") or can_web("justificaciones") or can_web("qr_puerta") or can_web("francos") or can_web("vacaciones") or can_web("horas_jornada") or can_web("horas_extras") or can_web("banco_horas") or can_web("mapa_fichadas")) or (can_web("horarios")) or (can_web("reuniones")) %}<div class="nav-label nav-section-label">Operación diaria</div>{% endif %}

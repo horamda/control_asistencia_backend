@@ -1,35 +1,46 @@
 {% extends 'vacios/layout.html' %}
 {% block vacios_content %}
-{% from 'vacios/_productivity_gauge.html' import gauge %}
+{% macro task_actions(r) %}
+  <a href="{{ url_for('vacios_web.detail', task_id=r.id, empresa_id=empresa_id) }}">Ver detalle</a>
+  {% if r.estado != 'cancelada' and can_web('clasificacion_vacios', 'editar') and (r.estado != 'aprobada' or can_web('clasificacion_vacios', 'aprobar')) %}
+    <br><a href="{{ url_for('vacios_web.detail', task_id=r.id, empresa_id=empresa_id, _anchor='assignment-cancel-open') }}">Anular</a>
+  {% endif %}
+{% endmacro %}
+{% set estados = {'pendiente':'Sin iniciar','en_curso':'En trabajo','pausada':'En pausa','finalizada':'Por aprobar','aprobada':'Aprobada','cancelada':'Anulada'} %}
 <form class="cv-card cv-grid dashboard-filter-form" method="get">
   {% if empresas %}<label>Empresa<select name="empresa_id">{% for e in empresas %}<option value="{{ e.id }}" {% if e.id==empresa_id %}selected{% endif %}>{{ e.razon_social }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="empresa_id" value="{{ empresa_id }}">{% endif %}
-  <label>Desde<input type="date" name="desde" value="{{ desde }}" required></label><label>Hasta<input type="date" name="hasta" value="{{ hasta }}" required></label><div class="cv-actions"><button class="btn">Consultar</button></div>
+  <label>Desde<input type="date" name="desde" value="{{ desde }}" required></label><label>Hasta<input type="date" name="hasta" value="{{ hasta }}" required></label><div class="cv-actions"><button class="btn">Consultar</button><a class="btn btn-secondary" href="{{ url_for('vacios_web.index', empresa_id=empresa_id) }}">Hoy</a></div>
 </form>
+<p class="cv-muted">Datos del {{ desde }} al {{ hasta }}, según la fecha del plan. Las asignaciones anuladas no suman producción ni pallets asignados.</p>
+{% include 'vacios/_aprobaciones.html' %}
 <div class="grid-kpis">
- <div class="kpi-card"><span class="kpi-label">Pallets disponibles</span><span class="kpi-value">{{ plans|sum(attribute='pallets_disponibles') }}</span><small class="kpi-desc">Según planes del período</small></div>
- <div class="kpi-card"><span class="kpi-label">Pallets asignados</span><span class="kpi-value">{{ dashboard|sum(attribute='asignados') }}</span><small class="kpi-desc">Objetivo distribuido</small></div>
- <div class="kpi-card"><span class="kpi-label">Pallets aprobados reales</span><span class="kpi-value">{{ dashboard|sum(attribute='pallets')|round(2) }}</span><small class="kpi-desc">Incluye cajones parciales</small></div>
- <div class="kpi-card"><span class="kpi-label">Cierres por revisar</span><span class="kpi-value">{{ dashboard|sum(attribute='pendientes_revision') }}</span><small class="kpi-desc">Pendientes de aprobación</small></div>
+ <div class="kpi-card"><span class="kpi-label">Pallets asignados</span><span class="kpi-value">{{ dashboard|sum(attribute='asignados') }}</span><small class="kpi-desc">Trabajo encargado, sin anulaciones</small></div>
+ <div class="kpi-card"><span class="kpi-label">Pallets realizados</span><span class="kpi-value">{{ dashboard|sum(attribute='pallets_realizados')|round(2) }}</span><small class="kpi-desc">Tareas finalizadas y aprobadas</small></div>
+ <div class="kpi-card"><span class="kpi-label">Pallets por aprobar</span><span class="kpi-value">{{ dashboard|sum(attribute='pallets_pendientes_aprobacion')|round(2) }}</span><small class="kpi-desc">{{ dashboard|sum(attribute='pendientes_revision') }} tareas pendientes de revisión</small></div>
+ <div class="kpi-card"><span class="kpi-label">Pallets aprobados</span><span class="kpi-value">{{ dashboard|sum(attribute='pallets')|round(2) }}</span><small class="kpi-desc">Producción validada para el KPI</small></div>
 </div>
-<section class="cv-card"><h2>Pallets/h de clasificación</h2><p>Objetivo general y por operario tomado de <strong>KPIs → Objetivos</strong>. La tasa anual se aplica igual a todos los meses. Solo producción aprobada, sin pausas.</p>
-{% if objetivo_general is defined %}<p>{{ objetivo_general.nombre or 'Sin KPI vinculado' }}: {% for o in objetivo_general.objetivos %}{{ o.anio }}: <strong>{{ o.pallets_hora if o.pallets_hora is not none else 'Sin objetivo válido' }}</strong> pallets/h{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-<a class="chip" href="{{ url_for('vacios_web.objectives', empresa_id=empresa_id, anio=hasta.year if hasta.year is defined else '') }}">Configurar objetivos</a>
-<p class="cv-traffic-legend"><span class="cv-status-verde">● Verde: alcanza el objetivo</span><span class="cv-status-amarillo">● Amarillo: desde el 90% hasta menos del 100%</span><span class="cv-status-rojo">● Rojo: menos del 90%</span><span>Gris: sin datos u objetivo</span></p>
-<div class="cv-gauges">{% if kpi_general is defined %}{{ gauge(kpi_general, 'General') }}{% endif %}{% for r in dashboard %}{{ gauge(r.kpi, r.nombre) }}{% endfor %}</div>
-<p class="cv-muted">General = pallets aprobados totales / horas efectivas totales. No se promedian las velocidades de los operarios. La escala llega al 150% del objetivo. Si el período abarca años con metas diferentes, se ponderan por horas efectivas de cada año.</p></section>
-{% set type_rows = dashboard_tipos|default([]) %}
-<section class="cv-card"><h2>Productividad general por tipo</h2><p>Asignados y cumplimiento por tipo corresponden a la nueva planificación. La producción y los tiempos incluyen los tramos medidos anteriores. Sin datos de tiempo por tipo, los registros históricos solo aportan al total general.</p>{% include 'vacios/_type_summary.html' %}</section>
-<section class="cv-card"><h2>Productividad por operario</h2><p>Solo tareas aprobadas. Cantidad cumplida y rendimiento de velocidad son indicadores distintos. Los objetivos por tipo se conservan al iniciar cada trabajo y se muestran en el detalle inferior; el semáforo general utiliza el objetivo anual del KPI vinculado. Un desvío positivo indica minutos efectivos por encima del esperado; las pausas se muestran por separado.</p>
-<div class="table-responsive"><table><thead><tr><th>Operario</th><th>Asignados</th><th>Reales aprobados</th><th>Tiempo efectivo</th><th>Pausas</th><th>Pallets/h</th><th>Cantidad cumplida</th><th>Rendimiento</th><th>Desvío</th></tr></thead><tbody>
-{% for r in dashboard %}<tr><td>{{ r.nombre }}</td><td>{{ r.asignados }}</td><td>{{ r.pallets }}</td><td>{{ (r.segundos/3600)|round(2) }} h</td><td>{{ (r.pausas/60)|round(1) }} min</td><td class="cv-status-{{ r.kpi.estado }}"><strong>{{ r.pallets_hora if r.pallets_hora is not none else '—' }}</strong><br><small>{{ {'verde':'Cumple', 'amarillo':'Cerca del objetivo', 'rojo':'Bajo objetivo', 'sin_datos':'Sin datos', 'sin_objetivo':'Sin objetivo'}[r.kpi.estado] }}</small></td><td>{{ r.cumplimiento if r.cumplimiento is not none else '-' }} %</td><td>{{ r.rendimiento if r.rendimiento is not none else '-' }} %</td><td>{{ (r.desvio/60)|round(1) if r.desvio is not none else '-' }} min</td></tr>{% else %}<tr><td colspan="9">Sin asignaciones.</td></tr>{% endfor %}
-</tbody></table></div>
-{% for r in dashboard %}<details class="cv-card" open><summary>{{ r.nombre }}: detalle por tipo</summary>{% if r.historicos %}<p>{{ r.historicos }} registros históricos incluidos en el total, sin desglose medido por tipo ni objetivos.</p>{% endif %}
-<div class="table-responsive"><table><thead><tr><th>Tipo</th><th>Asignados</th><th>Pallets aprobados</th><th>Tiempo efectivo</th><th>Pausas</th><th>Pallets/h</th><th>Cantidad cumplida por tipo</th><th>Objetivo ponderado</th><th>Rendimiento</th><th>Desvío</th></tr></thead><tbody>{% for t in r.tipos %}<tr><td>{{ t.tipo|capitalize }}</td><td>{{ t.asignados }}</td><td>{{ t.pallets }}</td><td>{{ (t.segundos/60)|round(1) }} min</td><td>{{ (t.pausas/60)|round(1) }} min</td><td>{{ t.pallets_hora if t.pallets_hora is not none else '-' }}</td><td>{{ t.cumplimiento if t.cumplimiento is not none else '-' }} %</td><td>{{ t.objetivo if t.objetivo is not none else 'Sin objetivo comparable' }}</td><td>{{ t.rendimiento if t.rendimiento is not none else '-' }} %</td><td>{{ (t.desvio/60)|round(1) if t.desvio is not none else '-' }} min</td></tr>{% endfor %}</tbody></table></div></details>{% endfor %}
+<section class="cv-card">
+ <h2>KPI: pallets por hora</h2>
+ {% set segundos = dashboard|sum(attribute='segundos') %}{% set pallets = dashboard|sum(attribute='pallets') %}
+ <strong class="cv-kpi">{{ ((pallets * 3600 / segundos)|round(2)) if segundos else '—' }} pallets/h</strong>
+ <p><strong>{{ pallets|round(2) }} pallets aprobados ÷ {{ (segundos / 3600)|round(2) }} horas efectivas.</strong> El tiempo efectivo descuenta las pausas. Un pallet equivale a 50 cajones.</p>
+ {% if not segundos %}<p class="cv-muted">Todavía no hay tiempo efectivo aprobado en este período para calcular el KPI.</p>{% endif %}
+ {% if kpi_general is defined and kpi_general.objetivo is not none %}
+ <p>Objetivo: <strong>{{ kpi_general.objetivo|round(2) }} pallets/h</strong> · <span class="cv-status-{{ kpi_general.estado }}">{{ {'verde':'Objetivo alcanzado','amarillo':'Cerca del objetivo','rojo':'Por debajo del objetivo','sin_datos':'Sin datos evaluables','sin_objetivo':'Sin objetivo'}[kpi_general.estado] }}</span></p>
+ {% else %}<p class="cv-muted">Sin meta configurada para este período. El KPI se calcula con la producción y el tiempo registrados.</p>{% endif %}
+ <a href="{{ url_for('vacios_web.objectives', empresa_id=empresa_id) }}">Configurar meta de pallets/h</a>
 </section>
-<section class="cv-card"><h2>Planes y saldo por asignar</h2><div class="cv-scroll table-responsive"><table><thead><tr><th>Fecha / plan</th><th>Tipo</th><th>Disponibles</th><th>Asignados</th><th>Sin asignar</th></tr></thead><tbody>
+<section class="cv-card"><h2>Productividad por operario</h2>
+ <p>Realizados incluye lo pendiente de aprobación. Pallets/h usa únicamente producción y horas efectivas de tareas aprobadas; no se promedian las velocidades individuales.</p>
+ <div class="cv-scroll table-responsive"><table><thead><tr><th>Operario</th><th>Asignados</th><th>Realizados</th><th>Por aprobar</th><th>Aprobados</th><th>Horas efectivas aprobadas</th><th>Pallets/h</th></tr></thead><tbody>
+ {% for r in dashboard %}<tr><td>{{ r.nombre }}</td><td>{{ r.asignados }}</td><td>{{ r.pallets_realizados|round(2) }}</td><td>{{ r.pallets_pendientes_aprobacion|round(2) }}</td><td>{{ r.pallets|round(2) }}</td><td>{{ (r.segundos/3600)|round(2) }}</td><td><strong>{{ r.pallets_hora if r.pallets_hora is not none else '—' }}</strong></td></tr>{% else %}<tr><td colspan="7">Sin asignaciones en este período.</td></tr>{% endfor %}
+ </tbody></table></div>
+</section>
+<details class="cv-card"><summary>Producción aprobada por tipo</summary><p>Los registros históricos sin desglose por tipo se incluyen solamente en el total general.</p>{% set type_rows = dashboard_tipos|default([]) %}{% include 'vacios/_type_summary.html' %}</details>
+<details class="cv-card"><summary>Planes y saldo por asignar</summary><div class="cv-scroll table-responsive"><table><thead><tr><th>Fecha / plan</th><th>Tipo</th><th>Disponibles</th><th>Asignados</th><th>Sin asignar</th></tr></thead><tbody>
 {% for p in plans %}{% if p.pallets_propios is defined and p.pallets_propios is not none %}{% for kind in ['propios','mixtos','competencia'] %}<tr><td>{{ p.fecha }} / #{{ p.id }}</td><td>{{ kind|capitalize }}</td><td>{{ p['pallets_' + kind] }}</td><td>{{ p['asignados_' + kind] }}</td><td>{{ p['pallets_' + kind] - p['asignados_' + kind] }}</td></tr>{% endfor %}{% else %}<tr><td>{{ p.fecha }} / #{{ p.id }}</td><td>Plan anterior sin desglose</td><td>{{ p.pallets_disponibles }}</td><td>{{ p.asignados }}</td><td>{{ p.pallets_disponibles-p.asignados }}</td></tr>{% endif %}{% else %}<tr><td colspan="5">Cree un plan para distribuir el trabajo.</td></tr>{% endfor %}
-</tbody></table></div></section>
+</tbody></table></div></details>
 <section class="cv-card"><h2>Asignaciones y seguimiento</h2><div class="cv-scroll table-responsive"><table><thead><tr><th>Fecha / operario</th><th>Tipo</th><th>Estado</th><th>Asignados / reales</th><th>Inicio / fin</th><th></th></tr></thead><tbody>
-{% for r in rows %}<tr><td><strong>Asignación #{{ r.id }}</strong><br>{{ r.fecha }}<br>{{ r.empleado_nombre }}</td><td>{{ 'Por tramos' if r.modo_registro == 'tramos' else (r.tipo or 'Pendiente de informar') }}</td><td>{{ 'Anulada' if r.estado == 'cancelada' else r.estado }}</td><td>{{ r.pallets_asignados }} / {{ r.metricas.pallets_reales if r.metricas.pallets_reales is not none else '—' }}</td><td>{{ r.inicio or '—' }}<br>{{ r.fin or '—' }}</td><td><a href="{{ url_for('vacios_web.detail', task_id=r.id, empresa_id=empresa_id) }}">Ver detalle</a></td></tr>{% else %}<tr><td colspan="6">Sin asignaciones.</td></tr>{% endfor %}
+{% for r in rows %}<tr><td><strong>Asignación #{{ r.id }}</strong><br>{{ r.fecha }}<br>{{ r.empleado_nombre }}</td><td>{{ 'Por tramos' if r.modo_registro == 'tramos' else (r.tipo or 'Pendiente de informar') }}</td><td>{{ estados.get(r.estado, r.estado) }}</td><td>{{ r.pallets_asignados }} / {{ r.metricas.pallets_reales if r.metricas.pallets_reales is not none else '—' }}</td><td>{{ r.inicio or '—' }}<br>{{ r.fin or '—' }}</td><td>{{ task_actions(r) }}</td></tr>{% else %}<tr><td colspan="6">Sin asignaciones.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endblock %}

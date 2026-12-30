@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Descargar app{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app-download.css') }}">
+{% endblock %}
+{% block content %}
+<div class="content-stack app-download-page">
+  <div class="section-head">
+    <div>
+      <div class="section-kicker">FichaYa en tu celular</div>
+      <h2>Descargar app</h2>
+      <p class="module-intro">Elegí tu dispositivo para descargar e instalar FichaYa.</p>
+    </div>
+  </div>
+  <div class="app-download-grid">
+    {% for item in downloads %}
+    <section class="card app-download-card" aria-labelledby="download-{{ item.platform }}">
+      <h3 id="download-{{ item.platform }}">{{ item.label }}</h3>
+      {% if item.url %}
+        <p>{{ 'Descargá la app para tu celular Android.' if item.platform == 'android' else 'Abrí el enlace de instalación para tu iPhone o iPad.' }}</p>
+        <a class="btn app-download-button" href="{{ item.url }}" target="_blank" rel="noopener noreferrer" data-no-ajax>
+          {{ 'Descargar para Android' if item.platform == 'android' else 'Abrir descarga para iPhone / iPad' }}
+        </a>
+        <p class="helper-text">El enlace de descarga se abre en una pestaña nueva.</p>
+        {% if item.platform == 'android' %}
+        <h4>Cómo instalarla</h4>
+        <ol>
+          <li>Abrí el enlace y tocá Descargar. Si se abre Google Drive, usá su botón de descarga.</li>
+          <li>Si descargaste un archivo APK, abrilo desde las descargas del celular.</li>
+          <li>Si Android lo solicita, permití la instalación desde ese navegador y tocá Instalar.</li>
+          <li>Abrí FichaYa e ingresá con tu cuenta.</li>
+        </ol>
+        {% endif %}
+      {% else %}
+        <p class="muted-box">La descarga para {{ item.label }} todavía no está disponible.</p>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  {% if can_web('app_version', 'editar') %}
+  <div class="muted-box">
+    Los enlaces se administran en <a href="{{ url_for('app_version.listado') }}">Versión de la app</a>,
+    en el campo <strong>URL de descarga</strong> de la configuración activa de cada plataforma.
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -24,28 +24,56 @@
       const kind = input.dataset.available;
       const remaining = Number(input.value || 0) - assigned[kind];
       input.setCustomValidity(remaining < 0 ? `La asignación de ${kind} supera los disponibles.` : '');
+      const balance = form.querySelector(`[data-balance="${kind}"]`);
+      balance.textContent = `${assigned[kind]} asignados · ${remaining} sin asignar`;
+      balance.classList.toggle('cv-status-rojo', remaining < 0);
       return `${kind}: ${assigned[kind]} asignados / ${remaining} sin asignar`;
     });
     if (budget === 0 || count === 0) available[0].setCustomValidity('Cargue pallets disponibles y al menos una asignación.');
-    document.getElementById('cv-balance').textContent = `${summary.join(' · ')} · ${count} asignaciones`;
+    const selectedCount = rows.filter(row => !row.hidden && row.querySelector('.cv-select').checked).length;
+    document.getElementById('cv-balance').textContent = `${selectedCount} operarios seleccionados para repartir · ${count} asignaciones a crear`;
+    form.dataset.summary = summary.join('\n') + `\n${count} asignaciones a crear`;
     document.getElementById('cv-empty-team').hidden = rows.some(row => !row.hidden);
   }
   form.addEventListener('input', update);
   branch.addEventListener('change', update);
   team.addEventListener('change', update);
+  document.getElementById('cv-select-all').addEventListener('click', () => {
+    rows.filter(row => !row.hidden).forEach(row => { row.querySelector('.cv-select').checked = true; }); update();
+  });
+  document.getElementById('cv-select-none').addEventListener('click', () => {
+    rows.forEach(row => { row.querySelector('.cv-select').checked = false; }); update();
+  });
   document.getElementById('cv-distribute').addEventListener('click', () => {
     const selected = rows.filter(row => !row.hidden && row.querySelector('.cv-select').checked);
     if (!selected.length || available.some(input => !Number.isInteger(Number(input.value)) || Number(input.value) < 0)) {
       window.alert('Seleccione operarios e ingrese cantidades enteras disponibles por tipo.'); return;
     }
-    rows.filter(row => !row.hidden).forEach(row => row.querySelectorAll('.cv-qty').forEach(input => { input.value = 0; }));
-    available.forEach(input => {
-      const total = Number(input.value);
+    const kindFilter = document.getElementById('cv-distribute-kind').value;
+    const inputs = available.filter(input => kindFilter === 'todos' || input.dataset.available === kindFilter);
+    const visible = rows.filter(row => !row.hidden);
+    if (visible.some(row => [...row.querySelectorAll('.cv-qty')].some(input => !input.checkValidity()))) {
+      window.alert('Corregí las cantidades antes de repartir.'); return;
+    }
+    const remaining = inputs.map(input => ({ input, total: Number(input.value) - visible.reduce((sum, row) =>
+      sum + Number(row.querySelector(`[data-kind="${input.dataset.available}"]`).value), 0) }));
+    if (remaining.some(item => item.total < 0)) {
+      window.alert('Hay más pallets asignados que disponibles. Corregí las cantidades antes de repartir.'); return;
+    }
+    remaining.forEach(({ input, total }) => {
       selected.forEach((row, i) => {
-        row.querySelector(`[data-kind="${input.dataset.available}"]`).value = Math.floor(total / selected.length) + (i < total % selected.length ? 1 : 0);
+        const field = row.querySelector(`[data-kind="${input.dataset.available}"]`);
+        field.value = Number(field.value) + Math.floor(total / selected.length) + (i < total % selected.length ? 1 : 0);
       });
     });
     update();
+  });
+  form.addEventListener('submit', event => {
+    const branchName = branch.selectedOptions[0]?.textContent || '';
+    if (!window.confirm(`Crear asignaciones para ${branchName}, ${form.elements.fecha.value}:\n\n${form.dataset.summary}`)) {
+      event.preventDefault(); return;
+    }
+    document.getElementById('cv-plan-submit').disabled = true;
   });
   update();
 })();

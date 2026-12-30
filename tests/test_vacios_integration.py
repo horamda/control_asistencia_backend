@@ -297,7 +297,7 @@ def test_templates_render_and_escape_report_text(database):
         assert '&lt;script&gt;alert(1)&lt;/script&gt;' in html
         assert '<script>alert(1)</script>' not in html
         assert 'Productividad por operario' in render_template('vacios/index.html', empresa_id=1, empresas=[], rows=rows, dashboard=dashboard, plans=[], desde='2026-12-15', hasta='2026-12-15')
-        assert 'Crear plan' in render_template('vacios/plan.html', empresa_id=1, employees=[], branches=[], today='2026-12-15')
+        assert 'Revisar y crear asignaciones' in render_template('vacios/plan.html', empresa_id=1, employees=[], branches=[], today='2026-12-15')
         assert 'Nuevo motivo' in render_template('vacios/reasons.html', empresa_id=1, rows=[])
 
 

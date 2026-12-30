@@ -1,7 +1,10 @@
 from flask import Blueprint, render_template, redirect, url_for, request, abort, session
-from web.auth.decorators import role_required
+from urllib.parse import urlsplit
+
+from web.auth.decorators import login_required, role_required
 from repositories.app_version_repository import (
     get_all,
+    get_version_config,
     get_by_id,
     create,
     update,
@@ -10,8 +13,25 @@ from repositories.app_version_repository import (
 from utils.audit import log_audit
 
 app_version_bp = Blueprint("app_version", __name__, url_prefix="/app-version")
+app_download_bp = Blueprint("app_download", __name__)
 
 _PLATFORMS = ("android", "ios", "all")
+
+
+@app_download_bp.get("/descargar-app")
+@login_required
+def descargar():
+    downloads = []
+    for platform, label in (("android", "Android"), ("ios", "iPhone / iPad")):
+        config = get_version_config(platform) or {}
+        url = str(config.get("url_descarga") or "").strip()
+        try:
+            parsed = urlsplit(url)
+            valid_url = parsed.scheme in {"https", "http"} and bool(parsed.hostname) and not parsed.username
+        except ValueError:
+            valid_url = False
+        downloads.append({"platform": platform, "label": label, "url": url if valid_url else None})
+    return render_template("app_version/descargar.html", downloads=downloads)
 
 
 def _extract(form) -> dict:

@@ -1,0 +1,11 @@
+.app-download-page { max-width: 960px; }
+.app-download-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.app-download-card { min-width: 0; padding: 24px; }
+.app-download-card h3 { margin-top: 0; }
+.app-download-card ol { padding-left: 22px; }
+.app-download-card li { margin-bottom: 10px; }
+.app-download-button { min-height: 48px; white-space: normal; text-align: center; }
+@media (max-width: 640px) {
+  .app-download-grid { grid-template-columns: minmax(0, 1fr); }
+  .app-download-button { display: flex; width: 100%; justify-content: center; align-items: center; box-sizing: border-box; }
+}
