@@ -120,3 +120,13 @@ def test_warehouse_screens_render_in_independent_shell(portal):
         assert "cv-plan" in rendered
         assert "/empleados/" not in rendered
         assert "csrf_token" in rendered
+
+
+def test_portal_does_not_require_or_touch_mobile_signing_key(portal, monkeypatch):
+    monkeypatch.setenv("JWT_SECRET", "")
+    def unexpected(app):
+        pytest.fail("Warehouse must not update the shared mobile JWT fingerprint")
+    monkeypatch.setattr(app_module, "_check_jwt_secret_integrity", unexpected)
+    app = app_module.create_app()
+    assert app.test_client().get("/deposito/login").status_code == 200
+    assert "mobile_v1" not in app.blueprints

@@ -14,8 +14,8 @@ El mismo repositorio puede iniciar dos servicios: administración/API (predeterm
 
 ## Despliegue desde el mismo repositorio
 
-1. Crear un segundo servicio con el mismo repo, rama, directorio raíz `backend`, Dockerfile y comando predeterminado (`python scripts/start_server.py`).
-2. Definir `APP_PORTAL=deposito` en ese servicio. Conectar las mismas variables de base del backend. Configurar una `SECRET_KEY` propia y las variables requeridas por la configuración existente (`JWT_SECRET`, entorno, conexión y demás). No publicar secretos en el repositorio.
+1. Crear un segundo servicio con el mismo repo, rama, directorio raíz del repo (este repositorio ya contiene el backend en su raíz), Dockerfile y comando predeterminado (`python scripts/start_server.py`).
+2. Definir `APP_PORTAL=deposito` en ese servicio. Conectar las mismas variables de base del backend. Configurar una `SECRET_KEY` propia y las variables requeridas por la configuración existente (entorno y conexión). No publicar secretos en el repositorio. El portal no requiere `JWT_SECRET` ni modifica la huella de la clave móvil.
 3. Usar HTTPS y `SESSION_COOKIE_SECURE=1` en producción. Asignar dominio propio al servicio. Si se usan varios workers, mantener el almacenamiento compartido del rate limit. Revisar el presupuesto de conexiones MySQL para ambos servicios.
 4. El proceso Depósito no ejecuta migraciones de arranque ni inicia schedulers. Esas tareas continúan exclusivamente en el backend principal. Desplegar primero el backend cuando existan cambios de esquema.
 5. Verificar `/healthz`, login y una operación completa con un supervisor autorizado. La app Flutter conserva la URL de API actual.
@@ -28,3 +28,12 @@ Sin `PORTAL_DEPOSITO_URL`, `/deposito/` funciona en el servicio actual con prese
 `venv/Scripts/python.exe -m pytest tests/test_deposito_portal.py tests/test_app_security.py tests/test_web_permission_decorators.py tests/test_web_permissions_service.py`
 
 Las pruebas usan dobles de autenticación y base: no modifican producción. Cubren aislamiento de rutas, CSRF, usuarios inactivos, permisos de aprobación, alcance de empresa y redirección de accesos anteriores.
+
+
+## Servicio de producción
+
+Proyecto: `AppAsistenciaPersonal`, entorno `production`.
+Servicio: `fichaya-deposito`, conectado a `horamda/control_asistencia_backend`, rama `main`.
+URL: https://fichaya-deposito-production.up.railway.app
+
+Las variables DB y Firebase referencian el servicio `control-asistencia-backend`; la clave de sesión es propia del portal. Flutter continúa usando el backend original.

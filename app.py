@@ -402,8 +402,9 @@ def _session_cookie_secure_default() -> bool:
     return _app_env() not in {"dev", "development", "local", "test"}
 
 
-def _build_security_config() -> dict:
-    _require_jwt_secret()
+def _build_security_config(*, require_jwt=True) -> dict:
+    if require_jwt:
+        _require_jwt_secret()
     session_cookie_secure = _parse_bool_env(
         "SESSION_COOKIE_SECURE",
         default=_session_cookie_secure_default(),
@@ -449,10 +450,10 @@ def create_app():
     )
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
-    app.config.update(_build_security_config())
     portal = os.getenv("APP_PORTAL", "admin").strip().lower()
     if portal not in {"admin", "deposito"}:
         raise AppConfigError("APP_PORTAL debe ser admin o deposito")
+    app.config.update(_build_security_config(require_jwt=portal != "deposito"))
     app.config["APP_PORTAL"] = portal
     portal_url = os.getenv("PORTAL_DEPOSITO_URL", "").strip().rstrip("/")
     if portal_url:
@@ -524,11 +525,12 @@ def create_app():
         extra={
             "extra": {
                 "app_env": _app_env(),
-                "jwt_secret_fingerprint": _jwt_secret_fingerprint(),
+                "jwt_secret_fingerprint": _jwt_secret_fingerprint() if portal != "deposito" else None,
             }
         },
     )
-    _check_jwt_secret_integrity(app)
+    if portal != "deposito":
+        _check_jwt_secret_integrity(app)
 
     # Security
     @app.before_request
