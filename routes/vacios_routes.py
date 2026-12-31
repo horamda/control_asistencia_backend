@@ -40,9 +40,11 @@ def config():
         available = bool(repo.one(c, 'SELECT id FROM cv_tareas WHERE empresa_id=%s AND empleado_id=%s LIMIT 1', (emp['empresa_id'], emp['id'])))
         reasons = repo.all_rows(c, 'SELECT id, nombre, requiere_observacion FROM cv_motivos WHERE empresa_id=%s AND activo=1 ORDER BY nombre', (emp['empresa_id'],))
         objectives = service.tramos.objectives(c, emp['empresa_id'])
+        types = service.catalogo.catalog(c, emp['empresa_id'], active_only=True)
         general = service.kpi_service.configuration(c, emp['empresa_id'], service.now_local().year, service.now_local().year)
-    return jsonify(serialize(dict(habilitado=available, cajones_por_pallet=50, tipos=service.TIPOS,
-        version_contrato='1.64.0', planificacion_por_tipo=True, registro_por_tramos=True, objetivos=objectives, objetivo_general=general,
+    return jsonify(serialize(dict(habilitado=available, cajones_por_pallet=50, tipos=[t['codigo'] for t in types if t['codigo'] in service.TIPOS],
+        tipos_catalogo=[dict(codigo=t['codigo'], nombre=t['nombre']) for t in types],
+        version_contrato='1.65.0', planificacion_por_tipo=True, registro_por_tramos=True, objetivos=objectives, objetivo_general=general,
         motivos_pausa=reasons, max_fotos=5, max_foto_bytes=5 * 1024 * 1024,
         fecha_servidor=service.now_local(), zona_horaria='America/Argentina/Buenos_Aires')))
 

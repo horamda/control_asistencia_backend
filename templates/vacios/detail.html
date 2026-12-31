@@ -4,6 +4,14 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/almacen-catalogo.css') }}">
 {% endblock %}
 {% block vacios_content %}
+<div class="cv-section-heading"><a class="btn btn-secondary" href="{{ url_for('vacios_web.index', empresa_id=empresa_id, desde=task.fecha, hasta=task.fecha) }}">← Volver a asignaciones</a><span class="cv-state cv-state-{{ task.estado }}">{{ {'pendiente':'Sin iniciar','en_curso':'En trabajo','pausada':'En pausa','finalizada':'Por aprobar','aprobada':'Aprobada','cancelada':'Anulada'}.get(task.estado, task.estado) }}</span></div>
+{% if task.estado == 'pendiente' and task.modo_registro == 'por_tipo' and can_web('clasificacion_vacios','editar') %}
+<details class="cv-card" id="editar-asignacion"><summary>Editar asignación #{{ task.id }}</summary><p>Podés corregir operario, tipo y cantidad hasta que comience el trabajo. Se respeta el saldo disponible del plan.</p>
+<form method="post" action="{{ url_for('vacios_web.edit_assignment', task_id=task.id) }}" class="cv-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}"><input type="hidden" name="revision" value="{{ task.revision }}">
+<label>Operario<select name="empleado_id" required>{% for e in employees %}<option value="{{ e.id }}" {% if e.id == task.empleado_id %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></label>
+<label>Tipo de envase<select name="tipo" required><option value="">Seleccioná un tipo activo</option>{% for t in types if t.activo %}<option value="{{ t.codigo }}" {% if t.codigo == task.tipo %}selected{% endif %}>{{ t.nombre }}</option>{% endfor %}</select></label>
+<label>Pallets asignados<input type="number" name="pallets_asignados" min="1" max="1000000" required value="{{ task.pallets_asignados }}"></label><label>Motivo del cambio<input name="motivo" maxlength="1000" required></label><div class="cv-actions"><button class="btn">Guardar corrección</button></div></form></details>
+{% endif %}
 {% set cancel_module = 'clasificacion_vacios' %}
 {% set cancel_url = url_for('vacios_web.cancel', task_id=task.id) %}
 {% include 'almacen/_anular_asignacion.html' %}
@@ -13,7 +21,7 @@
 {% if can_web('clasificacion_vacios', 'editar') and task.estado not in ('aprobada', 'cancelada') %}
 <section class="cv-card"><h2>Registrar trabajo de {{ task.empleado_nombre }}</h2><p class="cv-muted">Los horarios se toman al confirmar cada acción. El historial identifica al usuario del panel y al operario asignado.</p>
 {% if task.estado in ('en_curso','pausada') %}<div class="cv-grid" id="cv-clock" data-state="{{ 'Anulada' if task.estado == 'cancelada' else task.estado }}" data-total="{{ task.metricas.segundos_totales }}" data-pause="{{ task.metricas.segundos_pausa }}" data-effective="{{ task.metricas.segundos_efectivos }}"><div>Tiempo total<strong class="cv-kpi" data-clock="total">—</strong></div><div>Pausas<strong class="cv-kpi" data-clock="pause">—</strong></div><div>Tiempo efectivo<strong class="cv-kpi" data-clock="effective">—</strong></div></div>{% endif %}
-{% if task.estado=='pendiente' %}<p>El operario inicia desde FichaYA{% if task.modo_registro == 'por_tipo' %} la asignación de {{ task.tipo }}. El tipo fue definido en la planificación{% else %} seleccionando el primer tipo de envases{% endif %}.</p>{% elif task.estado=='en_curso' %}
+{% if task.estado=='pendiente' %}<p>El operario inicia desde FichaYA{% if task.modo_registro == 'por_tipo' %} la asignación de {{ task.tipo_nombre or task.tipo }}. El tipo fue definido en la planificación{% else %} seleccionando el primer tipo de envases{% endif %}.</p>{% elif task.estado=='en_curso' %}
 <form method="post" action="{{ url_for('vacios_web.operate', task_id=task.id, action='pausar') }}" class="cv-grid">{{ operation_fields() }}<label>Motivo de pausa<select name="motivo_id" required>{% for r in reasons %}<option value="{{ r.id }}">{{ r.nombre }}{{ ' (requiere observación)' if r.requiere_observacion else '' }}</option>{% endfor %}</select></label><label>Observación<input name="observacion" maxlength="2000"></label><div class="cv-actions"><button class="btn">Pausar clasificación</button></div></form>
 {% elif task.estado=='pausada' %}
 <form method="post" action="{{ url_for('vacios_web.operate', task_id=task.id, action='reanudar') }}">{{ operation_fields() }}<button class="btn">Reanudar clasificación</button></form>
@@ -22,7 +30,7 @@
 
 </section>
 {% endif %}
-<section class="cv-card"><h2>Asignación #{{ task.id }} · {{ task.empleado_nombre }} · {{ task.fecha }}</h2><p>{{ 'Varios tipos por tramos' if task.modo_registro == 'tramos' else (task.tipo or 'Tipo pendiente de informar por el operario') }} · {{ 'Anulada' if task.estado == 'cancelada' else task.estado }}</p><div class="cv-grid">
+<section class="cv-card"><h2>Asignación #{{ task.id }} · {{ task.empleado_nombre }} · {{ task.fecha }}</h2><p>{{ 'Varios tipos por tramos' if task.modo_registro == 'tramos' else (task.tipo_nombre or task.tipo or 'Tipo pendiente de informar por el operario') }} · {{ 'Anulada' if task.estado == 'cancelada' else task.estado }}</p><div class="cv-grid">
 <div>Asignados<span class="cv-kpi">{{ task.pallets_asignados }}</span>pallets</div><div>Realizados<span class="cv-kpi">{{ task.metricas.pallets_reales if task.metricas.pallets_reales is not none else '—' }}</span>pallets equivalentes</div><div>Tiempo total<span class="cv-kpi">{{ (task.metricas.segundos_totales/60)|round(1) }}</span>minutos</div><div>Tiempo efectivo<span class="cv-kpi">{{ (task.metricas.segundos_efectivos/60)|round(1) }}</span>minutos</div></div>
 <p>Inicio: {{ task.inicio or '—' }} · Fin: {{ task.fin or '—' }}</p><p class="cv-note">{{ task.observacion_cierre or '' }}</p>
 {% if task.estado=='finalizada' and can_web('clasificacion_vacios', 'aprobar') %}<form method="post" action="{{ url_for('vacios_web.review', task_id=task.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}"><input type="hidden" name="revision" value="{{ task.revision }}"><button class="btn">Aprobar producción y tiempos</button></form>{% endif %}</section>

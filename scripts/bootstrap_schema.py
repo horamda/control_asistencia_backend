@@ -42,6 +42,7 @@ from scripts.migrate_20261216_02_tareas_horarios import migrate_cursor as migrat
 from scripts.migrate_20261216_03_vacios_tramos import migrate_cursor as migrate_vacios_segments
 from scripts.migrate_20261216_04_vacios_kpi import migrate_cursor as migrate_vacios_kpi
 from scripts.migrate_20261216_05_vacios_plan_tipo import migrate_cursor as migrate_vacios_plan_type
+from scripts.migrate_20261231_01_vacios_catalogo import migrate_cursor as migrate_vacios_catalog
 
 
 def main():
@@ -316,6 +317,12 @@ def main():
         cursor.execute('SELECT version FROM app_schema_versions WHERE version=%s', (version,))
         if not cursor.fetchone():
             migrate_vacios_plan_type(cursor)
+            cursor.execute('INSERT INTO app_schema_versions(version) VALUES (%s)', (version,))
+            db.commit()
+        version = '20261231_vacios_catalogo'
+        cursor.execute('SELECT version FROM app_schema_versions WHERE version=%s', (version,))
+        if not cursor.fetchone():
+            migrate_vacios_catalog(cursor)
             cursor.execute('INSERT INTO app_schema_versions(version) VALUES (%s)', (version,))
             db.commit()
     finally:

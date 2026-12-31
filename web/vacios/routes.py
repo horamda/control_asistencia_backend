@@ -1,5 +1,6 @@
 from uuid import uuid4
 import unicodedata
+import json
 
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from mysql.connector import IntegrityError
@@ -11,6 +12,61 @@ from web.auth.decorators import can_access_module, permission_required
 from web.carga.carga_routes import scope
 
 vacios_web_bp = Blueprint('vacios_web', __name__, url_prefix='/clasificacion-vacios')
+
+
+@vacios_web_bp.get('/tipos-envase')
+@permission_required('clasificacion_vacios', 'ver')
+def container_types():
+    company, _ = scope()
+    with repo.transaction(read_only=True) as c:
+        types = service.catalogo.catalog(c, company)
+        history = repo.all_rows(c, '''SELECT ev.*,t.nombre FROM cv_tipos_eventos ev
+            JOIN cv_tipos t ON t.id=ev.tipo_id WHERE t.empresa_id=%s ORDER BY ev.id DESC LIMIT 50''', (company,))
+    for event in history:
+        data = json.loads(event['datos'])
+        event['detalle'] = data.get('motivo') or (' → '.join(filter(None, [data.get('anterior'), data.get('nombre')])) +
+            (': ' + data['descripcion'] if data.get('descripcion') else ''))
+    return render_template('vacios/types.html', empresa_id=company, types=types, history=history)
+
+
+@vacios_web_bp.post('/tipos-envase')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'crear')
+def create_container_type():
+    company, _ = scope()
+    service.catalogo.save(company, session['user_id'], request.form)
+    flash('Tipo de envase creado. Ya está disponible para asignar.', 'success')
+    return redirect(url_for('vacios_web.container_types', empresa_id=company))
+
+
+@vacios_web_bp.post('/tipos-envase/<int:type_id>/editar')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'editar')
+def edit_container_type(type_id):
+    company, _ = scope()
+    service.catalogo.save(company, session['user_id'], request.form, type_id)
+    flash('Tipo actualizado. Las asignaciones anteriores conservan su nombre original.', 'success')
+    return redirect(url_for('vacios_web.container_types', empresa_id=company))
+
+
+@vacios_web_bp.post('/tipos-envase/<int:type_id>/estado')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'editar')
+def state_container_type(type_id):
+    company, _ = scope()
+    service.catalogo.set_active(company, session['user_id'], type_id, request.form)
+    flash('Tipo reactivado.' if request.form['activo']=='1' else 'Tipo anulado: no se podrá asignar en nuevos registros.', 'success')
+    return redirect(url_for('vacios_web.container_types', empresa_id=company))
+
+
+@vacios_web_bp.post('/asignaciones/<int:task_id>/editar')
+@permission_required('clasificacion_vacios', 'ver')
+@permission_required('clasificacion_vacios', 'editar')
+def edit_assignment(task_id):
+    company, _ = scope()
+    service.edit_assignment(company, session['user_id'], task_id, request.form)
+    flash('Asignación actualizada. El cambio quedó registrado en el historial.', 'success')
+    return redirect(url_for('vacios_web.detail', task_id=task_id, empresa_id=company))
 
 
 def default_warehouse_employee(employee):
@@ -51,18 +107,40 @@ def index():
     hasta = service.date_field(request.args.get('hasta', str(today)))
     if desde > hasta or (hasta - desde).days > 366:
         raise service.VaciosError('Seleccione un período de hasta 366 días, con Desde anterior a Hasta.')
-    rows, dashboard = service.dashboard(empresa_id, desde, hasta)
+    filters = {k: request.args.get(k, '').strip() for k in ('tipo','estado','q')}
+    for key in ('sucursal_id','empleado_id'):
+        filters[key] = service.integer(request.args[key], key, 1) if request.args.get(key) else None
+    if filters['estado'] and filters['estado'] not in ('pendiente','en_curso','pausada','finalizada','aprobada','cancelada'):
+        raise service.VaciosError('Estado inválido.')
+    rows, dashboard = service.dashboard(empresa_id, desde, hasta, filters=filters)
     with repo.transaction(read_only=True) as c:
+        types = service.catalogo.catalog(c, empresa_id)
+        branches = repo.all_rows(c,'SELECT id,nombre FROM sucursales WHERE empresa_id=%s ORDER BY nombre',(empresa_id,))
+        employees = repo.all_rows(c,'SELECT id,CONCAT(apellido, \' \', nombre) nombre FROM empleados WHERE empresa_id=%s ORDER BY TRIM(apellido),TRIM(nombre)',(empresa_id,))
         objetivo_general = service.kpi_service.configuration(c, empresa_id, desde.year, hasta.year)
-        plans = repo.all_rows(c, '''SELECT p.*, COALESCE(SUM(t.pallets_asignados),0) asignados,
-            COALESCE(SUM(CASE WHEN t.modo_registro='por_tipo' AND t.tipo='propios' THEN t.pallets_asignados ELSE 0 END),0) asignados_propios,
-            COALESCE(SUM(CASE WHEN t.modo_registro='por_tipo' AND t.tipo='mixtos' THEN t.pallets_asignados ELSE 0 END),0) asignados_mixtos,
-            COALESCE(SUM(CASE WHEN t.modo_registro='por_tipo' AND t.tipo='competencia' THEN t.pallets_asignados ELSE 0 END),0) asignados_competencia
-            FROM cv_planes p LEFT JOIN cv_tareas t ON t.plan_id=p.id AND t.estado<>'cancelada' WHERE p.empresa_id=%s
-            AND p.fecha BETWEEN %s AND %s GROUP BY p.id ORDER BY p.fecha DESC, p.id DESC''', (empresa_id, desde, hasta))
+        balances = repo.all_rows(c,"""SELECT p.id,p.fecha,p.sucursal_id,b.tipo,b.pallets_disponibles,
+            COALESCE(SUM(CASE WHEN t.estado<>'cancelada' THEN t.pallets_asignados ELSE 0 END),0) asignados
+            FROM cv_planes p JOIN cv_plan_tipos b ON b.plan_id=p.id
+            LEFT JOIN cv_tareas t ON t.plan_id=p.id AND t.tipo=b.tipo
+            WHERE p.empresa_id=%s AND p.fecha BETWEEN %s AND %s
+            GROUP BY p.id,p.fecha,p.sucursal_id,b.tipo,b.pallets_disponibles ORDER BY p.fecha DESC,p.id DESC,b.tipo""",(empresa_id,desde,hasta))
+    balances = [b for b in balances if (not filters['sucursal_id'] or b['sucursal_id']==filters['sucursal_id']) and (not filters['tipo'] or b['tipo']==filters['tipo'])]
+    type_names = {t['codigo']:t['nombre'] for t in types}
+    for row in rows:
+        row['tipo_etiqueta'] = row.get('tipo_nombre') or type_names.get(row['tipo'],row['tipo'])
     kpi_general = service.kpi_service.apply_targets(rows, dashboard, objetivo_general)
+    page_count = max(1, (len(rows)+49)//50)
+    page = min(service.integer(request.args.get('page',1),'Página',1), page_count)
+    query = request.args.to_dict()
+    query.pop('page',None)
+    previous_page = url_for('vacios_web.index',page=page-1,**query) if page>1 else None
+    next_page = url_for('vacios_web.index',page=page+1,**query) if page<page_count else None
     return render_template('vacios/index.html', empresa_id=empresa_id, empresas=empresas, rows=rows,
-        dashboard=dashboard, dashboard_tipos=service.type_dashboard(dashboard), plans=plans, desde=desde, hasta=hasta, kpi_general=kpi_general, objetivo_general=objetivo_general)
+        assignment_rows=rows[(page-1)*50:page*50],page=page,page_count=page_count,previous_page=previous_page,next_page=next_page,
+        dashboard=dashboard, dashboard_tipos=service.type_dashboard(dashboard), plans=[], balances=balances,
+        types=types, type_names=type_names, branches=branches, employees=employees, filters=filters,
+        desde=desde, hasta=hasta, kpi_general=kpi_general, objetivo_general=objetivo_general)
+
 
 
 @vacios_web_bp.route('/planificar', methods=['GET', 'POST'])
@@ -83,6 +161,7 @@ def plan():
         return redirect(url_for('vacios_web.index', empresa_id=empresa_id,
                                 desde=request.form['fecha'], hasta=request.form['fecha']))
     with repo.transaction(read_only=True) as c:
+        types = service.catalogo.catalog(c, empresa_id, active_only=True)
         branches = repo.all_rows(c, 'SELECT id, nombre FROM sucursales WHERE empresa_id=%s AND activa=1 ORDER BY nombre', (empresa_id,))
         employees = repo.all_rows(c, '''SELECT e.id, e.nombre, e.apellido, e.sucursal_id, s.nombre sucursal_nombre,
             se.nombre sector_nombre, p.nombre puesto_nombre
@@ -93,16 +172,19 @@ def plan():
             ORDER BY TRIM(e.apellido), TRIM(e.nombre), e.id''', (empresa_id,))
     for employee in employees:
         employee['predeterminado'] = default_warehouse_employee(employee)
-    return render_template('vacios/plan.html', empresa_id=empresa_id, branches=branches, employees=employees, today=service.now_local().date())
+    return render_template('vacios/plan.html', types=types, empresa_id=empresa_id, branches=branches, employees=employees, today=service.now_local().date())
 
 
 @vacios_web_bp.get('/asignaciones/<int:task_id>')
 @permission_required('clasificacion_vacios', 'ver')
 def detail(task_id):
     empresa_id, _ = scope()
+    task = service.get_detail(task_id, empresa_id)
     with repo.transaction(read_only=True) as c:
+        types = service.catalogo.catalog(c, empresa_id)
+        employees = repo.all_rows(c, 'SELECT id,CONCAT(apellido, \' \', nombre) nombre FROM empleados WHERE empresa_id=%s AND sucursal_id=%s AND activo=1 ORDER BY TRIM(apellido),TRIM(nombre)', (empresa_id,task['sucursal_id']))
         reasons = repo.all_rows(c, 'SELECT id, nombre, requiere_observacion FROM cv_motivos WHERE empresa_id=%s AND activo=1 ORDER BY nombre', (empresa_id,))
-    return render_template('vacios/detail.html', empresa_id=empresa_id, task=service.get_detail(task_id, empresa_id),
+    return render_template('vacios/detail.html', empresa_id=empresa_id, task=task, types=types, type_names={t['codigo']:t['nombre'] for t in types}, employees=employees,
         reasons=reasons, new_uuid=lambda: str(uuid4()))
 
 
@@ -210,13 +292,14 @@ def objectives():
     empresa_id, _ = scope()
     with repo.transaction(read_only=True) as c:
         rows = service.tramos.objectives(c, empresa_id)
+        catalog_types = {t['codigo']:t for t in service.catalogo.catalog(c, empresa_id)}
         year = service.integer(request.args.get('anio', service.now_local().year), 'Año', 2000, 2200)
         general = service.kpi_service.configuration(c, empresa_id, year, year)
         candidates = repo.all_rows(c, "SELECT id,nombre,unidad FROM kpis_definicion WHERE empresa_id=%s AND activo=1 AND tipo_acumulacion='promedio' ORDER BY nombre", (empresa_id,))
         candidates = [k for k in candidates if (k['unidad'] or '').lower().replace(' ', '') in service.kpi_service.RATE_UNITS]
         history = repo.all_rows(c, 'SELECT * FROM cv_objetivos WHERE empresa_id=%s ORDER BY id DESC LIMIT 100', (empresa_id,))
     for row in rows:
-        row.update(id=row['tipo'], nombre=row['tipo'].capitalize(), version=row['id'] or '', activo=int(row['pallets_hora'] is not None))
+        row.update(id=row['tipo'], nombre=catalog_types.get(row['tipo'],{}).get('nombre',row['tipo'].capitalize()), version=row['id'] or '', activo=int(row['pallets_hora'] is not None))
     return render_template('vacios/objectives.html', empresa_id=empresa_id, rows=rows, history=history, general=general, candidates=candidates, year=year)
 
 

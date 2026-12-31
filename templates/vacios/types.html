@@ -1,0 +1,24 @@
+{% extends 'vacios/layout.html' %}
+{% block vacios_content %}
+<header class="cv-section-heading"><div><h2>Tipos de envase</h2><p>Administrá qué envases se pueden asignar. Anular un tipo conserva sus asignaciones y resultados anteriores.</p></div><a class="btn btn-secondary" href="{{ url_for('vacios_web.plan', empresa_id=empresa_id) }}">Ir a planificación</a></header>
+{% macro hidden_fields(row=none) %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="empresa_id" value="{{ empresa_id }}">{% if row %}<input type="hidden" name="revision" value="{{ row.revision }}">{% endif %}{% endmacro %}
+{% if can_web('clasificacion_vacios','crear') %}
+<details class="cv-card" {% if not types %}open{% endif %}><summary>+ Crear tipo de envase</summary>
+<form method="post" action="{{ url_for('vacios_web.create_container_type') }}" class="cv-grid">{{ hidden_fields() }}
+<label>Nombre<input name="nombre" required maxlength="100" placeholder="Ej.: Botella retornable 1 litro"></label>
+<label>Descripción<input name="descripcion" maxlength="500" placeholder="Referencia para los supervisores"></label>
+<div class="cv-actions"><button class="btn">Crear tipo</button></div></form></details>{% endif %}
+<div class="cv-grid cv-card"><label>Buscar tipo<input type="search" id="cv-type-search" placeholder="Nombre del envase"></label><label>Estado<select id="cv-type-state"><option value="">Todos</option><option value="1">Activos</option><option value="0">Anulados</option></select></label><span id="cv-type-count" role="status" aria-live="polite">{{ types|length }} tipos</span></div>
+<div class="cv-type-grid">
+{% for t in types %}<article class="cv-card cv-type-card {{ 'is-inactive' if not t.activo }}" data-type-card data-name="{{ t.nombre }}" data-active="{{ t.activo }}">
+<div class="cv-section-heading"><h3>{{ t.nombre }}</h3><span class="cv-state cv-state-{{ 'aprobada' if t.activo else 'cancelada' }}">{{ 'Activo' if t.activo else 'Anulado' }}</span></div>
+<p>{{ t.descripcion or 'Sin descripción.' }}</p><small>{{ 'Disponible para nuevas asignaciones' if t.activo else 'Oculto en la planificación; historial conservado' }}</small>
+{% if can_web('clasificacion_vacios','editar') %}
+<details><summary>Editar nombre y descripción</summary><form method="post" action="{{ url_for('vacios_web.edit_container_type', type_id=t.id) }}">{{ hidden_fields(t) }}
+<label>Nombre<input name="nombre" required maxlength="100" value="{{ t.nombre }}"></label><label>Descripción<textarea name="descripcion" maxlength="500">{{ t.descripcion }}</textarea></label><button class="btn">Guardar cambios</button></form></details>
+<details><summary>{{ 'Anular tipo' if t.activo else 'Reactivar tipo' }}</summary><form method="post" action="{{ url_for('vacios_web.state_container_type', type_id=t.id) }}">{{ hidden_fields(t) }}<input type="hidden" name="activo" value="{{ 0 if t.activo else 1 }}">
+<label>Motivo<input name="motivo" required maxlength="500"></label><button class="btn {{ 'btn-secondary' if t.activo }}">{{ 'Confirmar anulación' if t.activo else 'Confirmar reactivación' }}</button></form></details>
+{% endif %}</article>{% else %}<p class="cv-card">Todavía no hay tipos de envase. Creá el primero para planificar.</p>{% endfor %}</div>
+<details class="cv-card"><summary>Historial de cambios del catálogo</summary><div class="table-responsive"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Acción</th><th>Usuario</th><th>Detalle</th></tr></thead><tbody>{% for e in history %}<tr><td>{{ e.creado_at }}</td><td>{{ e.nombre }}</td><td>{{ {'crear':'Creado','editar':'Editado','anular':'Anulado','reactivar':'Reactivado'}.get(e.accion,e.accion) }}</td><td>#{{ e.actor_id }}</td><td class="cv-note">{{ e.detalle }}</td></tr>{% else %}<tr><td colspan="5">Sin cambios registrados.</td></tr>{% endfor %}</tbody></table></div></details>
+<script src="{{ url_for('static',filename='js/vacios_tipos.js') }}" defer></script>
+{% endblock %}

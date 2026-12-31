@@ -1,4 +1,8 @@
-# Clasificación de envases vacíos — contrato FichaYA 1.64.0
+# Clasificación de envases vacíos — contrato FichaYA 1.65.0
+
+## Catálogo de envases (31/12/2026)
+
+Ver [catálogo, anulaciones, edición de asignaciones y compatibilidad Flutter](vacios_catalogo.md). `tipos_catalogo` agrega todos los tipos activos; `tipos` conserva los códigos legacy activos para el flujo anterior por tramos.
 
 ## Avisos operativos (actualización 17/12/2026)
 
@@ -18,7 +22,7 @@ Ejemplo del mismo plan, fecha y operario:
 
 Son **tres tarjetas y tres IDs**, no tres tramos dentro de una tarjeta. Una cantidad de 5 pallets propios en una casilla crea una asignación de 5 pallets, no cinco asignaciones. Cada alta posterior en otro plan permite más asignaciones del mismo tipo/operario/día.
 
-Panel: disponibilidad por tipo, distribución por operario y tipo, fecha y sucursal. El total es la suma de los tres tipos. Valida el saldo de cada tipo; no compensa exceso de propios con disponibles de competencia. Hasta 200 operarios y 600 asignaciones por plan. Ceros no generan registros. Valores enteros, 0..1000000 disponibles por tipo; asignaciones 1..1000000 pallets. El personal predeterminado sigue siendo Almacén / Operario interno.
+Panel: disponibilidad por tipo, distribución por operario y tipo, fecha y sucursal. El total es la suma de los tipos activos incluidos en el plan. Valida el saldo de cada tipo; no compensa exceso de propios con disponibles de competencia. Hasta 200 operarios y 600 asignaciones por plan. Ceros no generan registros. Valores enteros, 0..1000000 disponibles por tipo; asignaciones 1..1000000 pallets. El personal predeterminado sigue siendo Almacén / Operario interno.
 
 ## Despliegue y compatibilidad
 
@@ -48,9 +52,9 @@ Base `/api/v1/mobile/vacios`. Bearer de empleado activo en todas las rutas, incl
 
 ## Configuración, listado y tarjetas
 
-`GET /config` devuelve version_contrato=1.64.0, planificacion_por_tipo=true, registro_por_tramos=true (compatibilidad), habilitado, cajones_por_pallet=50, tipos, motivos_pausa, objetivos por tipo, objetivo_general anual, max_fotos=5, max_foto_bytes=5242880, fecha_servidor y zona_horaria=America/Argentina/Buenos_Aires. Habilitado indica alguna asignación actual o histórica. Motivos `{id,nombre,requiere_observacion:0|1}` se consultan desde servidor.
+`GET /config` devuelve version_contrato=1.65.0, planificacion_por_tipo=true, registro_por_tramos=true (compatibilidad), habilitado, cajones_por_pallet=50, tipos, motivos_pausa, objetivos por tipo, objetivo_general anual, max_fotos=5, max_foto_bytes=5242880, fecha_servidor y zona_horaria=America/Argentina/Buenos_Aires. Habilitado indica alguna asignación actual o histórica. Motivos `{id,nombre,requiere_observacion:0|1}` se consultan desde servidor.
 
-`GET /asignaciones?page=1`: `{items,total,page,per_page:30,activa_id,fecha_servidor}`. Orden fecha descendente/ID descendente. Cada item incluye id, plan_id, empleado_id, fecha, sucursal_id, pallets_asignados, estado, revision, tipo, modo_registro y **tipo_fijado**. En por_tipo, tipo_fijado=true y tipo siempre es propios, mixtos o competencia, incluso pendiente.
+`GET /asignaciones?page=1`: `{items,total,page,per_page:30,activa_id,fecha_servidor}`. Orden fecha descendente/ID descendente. Cada item incluye id, plan_id, empleado_id, fecha, sucursal_id, pallets_asignados, estado, revision, tipo, modo_registro y **tipo_fijado**. En por_tipo, tipo_fijado=true y tipo es el código estable del catálogo, incluso pendiente; tipo_nombre contiene la etiqueta guardada.
 
 `GET /api/v1/mobile/tareas/bandeja` conserva paginación, filtros y orden. Agrega tipo_envases, modo_registro, pallets_asignados y tipo_fijado a cada item. Para tareas generales: los tres primeros son null y tipo_fijado=false. Para vacíos por_tipo: datos de planificación y título incluyendo tipo. **En listado/detalle de vacíos el campo es tipo; en bandeja unificada es tipo_envases.** La clave de tarjeta es `(modulo,id)`.
 

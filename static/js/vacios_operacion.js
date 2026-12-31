@@ -1,4 +1,12 @@
 (() => {
+  function revealEdit() {
+    if (location.hash === '#editar-asignacion') {
+      const edit = document.getElementById('editar-asignacion');
+      if (edit) edit.open = true;
+    }
+  }
+  revealEdit();
+  window.addEventListener('hashchange', revealEdit);
   const clock = document.getElementById('cv-clock');
   if (clock) {
     const started = performance.now();

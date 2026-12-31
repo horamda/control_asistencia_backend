@@ -101,7 +101,7 @@ def inbox():
     tasks = '''SELECT id,'tareas' modulo,tarea_nombre titulo,fecha,estado,revision,hora_programada,
         NULL tipo_envases,NULL modo_registro,NULL pallets_asignados FROM td_asignaciones
         WHERE empresa_id=%s AND empleado_id=%s''' + dates
-    empties = '''SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',t.pallets_asignados,' pallets', CASE WHEN t.modo_registro='por_tipo' THEN CONCAT(' - ',t.tipo) ELSE '' END) titulo,
+    empties = '''SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',t.pallets_asignados,' pallets', CASE WHEN t.modo_registro='por_tipo' THEN CONCAT(' - ',COALESCE(t.tipo_nombre,t.tipo)) ELSE '' END) titulo,
         p.fecha,t.estado,t.revision,NULL hora_programada,t.tipo tipo_envases,t.modo_registro,t.pallets_asignados FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id
         WHERE t.empresa_id=%s AND t.empleado_id=%s''' + dates.replace('fecha', 'p.fecha')
     sql = tasks if module == 'tareas' else empties if module == 'vacios' else tasks + ' UNION ALL ' + empties

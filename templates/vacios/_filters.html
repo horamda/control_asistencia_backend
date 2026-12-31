@@ -1,0 +1,15 @@
+{% set f = filters|default({}) %}
+<header class="cv-section-heading"><div><h2>Operación y productividad</h2><p>Asigná trabajo, revisá lo pendiente y consultá los resultados del equipo.</p></div><div class="cv-actions">{% if can_web('clasificacion_vacios','crear') %}<a class="btn" href="{{ url_for('vacios_web.plan', empresa_id=empresa_id) }}">+ Crear asignaciones</a>{% endif %}<a class="btn btn-secondary" href="{{ url_for('vacios_web.container_types', empresa_id=empresa_id) }}">Tipos de envase</a></div></header>
+<details class="cv-card"><summary>Período y filtros · {{ desde }} al {{ hasta }}</summary>
+<form class="cv-filters" method="get">
+{% if empresas %}<label>Empresa<select name="empresa_id">{% for e in empresas %}<option value="{{ e.id }}" {% if e.id==empresa_id %}selected{% endif %}>{{ e.razon_social }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="empresa_id" value="{{ empresa_id }}">{% endif %}
+<label>Desde<input type="date" name="desde" value="{{ desde }}" required></label><label>Hasta<input type="date" name="hasta" value="{{ hasta }}" required></label>
+<label>Sucursal<select name="sucursal_id"><option value="">Todas</option>{% for b in branches|default([]) %}<option value="{{ b.id }}" {% if f.get('sucursal_id')==b.id %}selected{% endif %}>{{ b.nombre }}</option>{% endfor %}</select></label>
+<label>Operario<select name="empleado_id"><option value="">Todos</option>{% for e in employees|default([]) %}<option value="{{ e.id }}" {% if f.get('empleado_id')==e.id %}selected{% endif %}>{{ e.nombre }}</option>{% endfor %}</select></label>
+<label>Tipo de envase<select name="tipo"><option value="">Todos, incluidos anulados</option>{% for t in types|default([]) %}<option value="{{ t.codigo }}" {% if f.get('tipo')==t.codigo %}selected{% endif %}>{{ t.nombre }}{{ ' (anulado)' if not t.activo }}</option>{% endfor %}</select></label>
+<label>Estado<select name="estado"><option value="">Todos</option>{% for code,label in estados.items() %}<option value="{{ code }}" {% if f.get('estado')==code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Buscar nombre o asignación<input name="q" value="{{ f.get('q','') }}" type="search" maxlength="100" placeholder="Operario o número"></label>
+<div class="cv-actions"><button class="btn">Aplicar filtros</button><a class="btn btn-secondary" href="{{ url_for('vacios_web.index', empresa_id=empresa_id) }}">Hoy / limpiar</a></div>
+</form>
+</details>
+<p class="cv-muted">{{ rows|length }} asignaciones encontradas. Los indicadores reflejan los filtros seleccionados.</p>

@@ -73,6 +73,9 @@ def database(monkeypatch):
         from scripts.migrate_20261216_05_vacios_plan_tipo import migrate_cursor as migrate_plan_type
         migrate_plan_type(c)
         migrate_plan_type(c)
+        from scripts.migrate_20261231_01_vacios_catalogo import migrate_cursor as migrate_catalog
+        migrate_catalog(c)
+        migrate_catalog(c)
         from scripts.migrate_20261017_02_notificaciones import TABLE
         from services import push_service, push_reglas_service
         c.execute(TABLE)

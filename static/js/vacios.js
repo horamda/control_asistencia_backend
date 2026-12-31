@@ -5,6 +5,7 @@
   const team = document.getElementById('cv-team');
   const rows = [...form.querySelectorAll('tr[data-branch]')];
   const available = [...form.querySelectorAll('[data-available]')];
+  if (!available.length) return;
   function update() {
     const assigned = Object.fromEntries(available.map(input => [input.dataset.available, 0]));
     let count = 0;

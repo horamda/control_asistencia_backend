@@ -8,6 +8,7 @@ from repositories import vacios_repository as repo
 from services.carga_service import CargaError, date_field, now_local, prepare_photos, text_field
 from services.actividad_operativa_service import ensure_free
 from services import vacios_tramos_service as tramos
+from services import vacios_catalogo_service as catalogo
 from services import vacios_kpi_service as kpi_service
 from services.vacios_kpi_service import productivity_kpi
 
@@ -82,7 +83,18 @@ def get_detail(task_id, empresa_id, empleado_id=None):
 def create_plan(empresa_id, actor_id, data, assignments):
     fecha = date_field(data.get('fecha'))
     branch = integer(data.get('sucursal_id'), 'Sucursal', 1)
-    available_by_type = {kind: integer(data.get('pallets_' + kind), 'Pallets disponibles ' + kind) for kind in TIPOS}
+    # Capture the catalog under the same company lock as deactivation and editing.
+    with repo.transaction() as c:
+        repo.one(c, 'SELECT id FROM empresas WHERE id=%s FOR UPDATE', (empresa_id,))
+        kinds = {r['codigo']: r for r in catalogo.catalog(c, empresa_id, active_only=True)}
+        return _create_plan(c, empresa_id, actor_id, data, assignments, fecha, branch, kinds)
+
+
+def _create_plan(c, empresa_id, actor_id, data, assignments, fecha, branch, kinds):
+    available_by_type = {kind: integer(data.get('pallets_' + kind, 0), 'Pallets disponibles ' + row['nombre']) for kind,row in kinds.items()}
+    for key,value in data.items():
+        if key.startswith('pallets_') and key != 'pallets_disponibles' and key[8:] not in kinds and str(value) not in ('', '0', 'None'):
+            raise VaciosError('Un tipo fue anulado o no existe. Recargue la planificación.', 409)
     available = sum(available_by_type.values())
     if available < 1:
         raise VaciosError('Informe al menos un pallet disponible por tipo.')
@@ -90,9 +102,9 @@ def create_plan(empresa_id, actor_id, data, assignments):
     if not assignments or len(assignments) > 600:
         raise VaciosError('Seleccione entre 1 y 600 asignaciones por tipo.')
     rows = []
-    totals = dict.fromkeys(TIPOS, 0)
+    totals = dict.fromkeys(kinds, 0)
     for item in assignments:
-        if not isinstance(item, (list, tuple)) or len(item) != 3 or item[2] not in TIPOS:
+        if not isinstance(item, (list, tuple)) or len(item) != 3 or item[2] not in kinds:
             raise VaciosError('Cada asignación requiere operario, cantidad y tipo de envases.')
         eid, qty, kind = integer(item[0], 'Operario', 1), integer(item[1], 'Pallets asignados', 1), item[2]
         rows.append((eid, qty, kind))
@@ -101,32 +113,72 @@ def create_plan(empresa_id, actor_id, data, assignments):
         raise VaciosError('No repita el mismo operario y tipo dentro de un plan.')
     if len({eid for eid, _, _ in rows}) > 200:
         raise VaciosError('Seleccione hasta 200 operarios.')
-    if any(totals[kind] > available_by_type[kind] for kind in TIPOS):
+    if any(totals[kind] > available_by_type[kind] for kind in kinds):
         raise VaciosError('No asigne más pallets que los disponibles de cada tipo.')
-    with repo.transaction() as c:
-        if not repo.one(c, 'SELECT id FROM sucursales WHERE id=%s AND empresa_id=%s AND activa=1', (branch, empresa_id)):
-            raise VaciosError('Sucursal inválida.')
-        employees = []
-        for eid, qty, kind in rows:
-            employee = repo.one(c, 'SELECT * FROM empleados WHERE id=%s AND empresa_id=%s AND sucursal_id=%s AND activo=1', (eid, empresa_id, branch))
-            if not employee:
-                raise VaciosError('Todos los operarios deben estar activos y pertenecer a la sucursal.')
-            employees.append((employee, qty, kind))
-        plan_id = repo.insert(c, 'cv_planes', dict(empresa_id=empresa_id, sucursal_id=branch, fecha=fecha,
-            pallets_disponibles=available, procedencia=origin, creado_por=actor_id, creado_at=now_local(),
-            **{'pallets_' + kind: qty for kind, qty in available_by_type.items()}))
-        for employee, qty, kind in employees:
-            task_id = repo.insert(c, 'cv_tareas', dict(plan_id=plan_id, empresa_id=empresa_id, empleado_id=employee['id'],
-                empleado_nombre=f"{employee['apellido']} {employee['nombre']}", pallets_asignados=qty, tipo=kind, modo_registro='por_tipo'))
-            audit(c, task_id, 'web', actor_id, 'asignar', {'pallets': qty, 'tipo_envases': kind})
-        from services.operaciones_avisos_service import resumen_plan
-        resumen_plan(c, empresa_id, 'vacios', plan_id, 0, [(e['id'], 'asignada') for e, _, _ in employees])
+    if not repo.one(c, 'SELECT id FROM sucursales WHERE id=%s AND empresa_id=%s AND activa=1', (branch, empresa_id)):
+        raise VaciosError('Sucursal inválida.')
+    employees = []
+    for eid, qty, kind in rows:
+        employee = repo.one(c, 'SELECT * FROM empleados WHERE id=%s AND empresa_id=%s AND sucursal_id=%s AND activo=1', (eid, empresa_id, branch))
+        if not employee:
+            raise VaciosError('Todos los operarios deben estar activos y pertenecer a la sucursal.')
+        employees.append((employee, qty, kind))
+    plan_id = repo.insert(c, 'cv_planes', dict(empresa_id=empresa_id, sucursal_id=branch, fecha=fecha,
+        pallets_disponibles=available, procedencia=origin, creado_por=actor_id, creado_at=now_local(),
+        **{'pallets_' + kind: available_by_type.get(kind, 0) for kind in TIPOS}))
+    for kind, qty in available_by_type.items():
+        repo.insert(c, 'cv_plan_tipos', dict(plan_id=plan_id, tipo=kind, pallets_disponibles=qty))
+    for employee, qty, kind in employees:
+        task_id = repo.insert(c, 'cv_tareas', dict(plan_id=plan_id, empresa_id=empresa_id, empleado_id=employee['id'],
+            empleado_nombre=f"{employee['apellido']} {employee['nombre']}", pallets_asignados=qty, tipo=kind, tipo_nombre=kinds[kind]['nombre'], modo_registro='por_tipo'))
+        audit(c, task_id, 'web', actor_id, 'asignar', {'pallets': qty, 'tipo_envases': kind})
+    from services.operaciones_avisos_service import resumen_plan
+    resumen_plan(c, empresa_id, 'vacios', plan_id, 0, [(e['id'], 'asignada') for e, _, _ in employees])
     return plan_id
 
 
 def audit(c, task_id, actor_type, actor_id, action, data, envio_id=None, digest=None):
     repo.insert(c, 'cv_eventos', dict(tarea_id=task_id, actor_tipo=actor_type, actor_id=actor_id, accion=action,
         datos=json.dumps(data, ensure_ascii=False, sort_keys=True), creado_at=now_local(), envio_id=envio_id, envio_hash=digest))
+
+
+def edit_assignment(company, actor, task_id, data):
+    revision = integer(data.get('revision'), 'Revisión')
+    employee_id = integer(data.get('empleado_id'), 'Operario', 1)
+    qty = integer(data.get('pallets_asignados'), 'Pallets asignados', 1)
+    reason = text_field(data, 'motivo', 1000)
+    with repo.transaction() as c:
+        repo.one(c, 'SELECT id FROM empresas WHERE id=%s FOR UPDATE', (company,))
+        task = repo.detail(c, task_id, company, lock=True)
+        if not task:
+            raise VaciosError('Asignación no encontrada.', 404)
+        if task['revision'] != revision or task['estado'] != 'pendiente' or task['inicio'] is not None or task['modo_registro'] != 'por_tipo':
+            raise VaciosError('Solo se corrigen asignaciones por tipo sin iniciar. Recargue el detalle.', 409)
+        kind = catalogo.require_type(c, company, data.get('tipo'))
+        plan = repo.one(c, 'SELECT * FROM cv_planes WHERE id=%s FOR UPDATE', (task['plan_id'],))
+        employee = repo.one(c, 'SELECT * FROM empleados WHERE id=%s AND empresa_id=%s AND sucursal_id=%s AND activo=1',
+            (employee_id, company, plan['sucursal_id']))
+        if not employee:
+            raise VaciosError('El operario debe estar activo y pertenecer a la sucursal del plan.')
+        budget = repo.one(c, 'SELECT pallets_disponibles FROM cv_plan_tipos WHERE plan_id=%s AND tipo=%s', (task['plan_id'], kind['codigo']))
+        assigned = repo.one(c, "SELECT COALESCE(SUM(pallets_asignados),0) cantidad FROM cv_tareas WHERE plan_id=%s AND tipo=%s AND estado<>'cancelada' AND id<>%s",
+            (task['plan_id'], kind['codigo'], task_id))['cantidad']
+        if not budget or assigned + qty > budget['pallets_disponibles']:
+            raise VaciosError('La cantidad supera el saldo disponible de ese tipo en el plan.')
+        if repo.one(c, 'SELECT id FROM cv_tareas WHERE plan_id=%s AND empleado_id=%s AND tipo=%s AND id<>%s',
+            (task['plan_id'], employee_id, kind['codigo'], task_id)):
+            raise VaciosError('Ese operario ya tiene una asignación de ese tipo en este plan.', 409)
+        c.execute('''UPDATE cv_tareas SET empleado_id=%s,empleado_nombre=%s,pallets_asignados=%s,
+            tipo=%s,tipo_nombre=%s,revision=revision+1 WHERE id=%s''',
+            (employee_id, f"{employee['apellido']} {employee['nombre']}", qty, kind['codigo'], kind['nombre'], task_id))
+        audit(c, task_id, 'web', actor, 'editar_asignacion', dict(motivo=reason,
+            anterior={k: task[k] for k in ('empleado_id','tipo','pallets_asignados')},
+            nuevo=dict(empleado_id=employee_id, tipo=kind['codigo'], pallets_asignados=qty)))
+        from services.push_service import encolar
+        for eid in sorted({employee_id, task['empleado_id']}):
+            encolar(c, company, [eid], 'vacios_asignacion', 'Asignación actualizada',
+                'Se actualizó una asignación de clasificación. Consultá tus tareas.',
+                {'asignacion_id': task_id, 'ruta': f'/vacios/{task_id}'}, f'cv:{task_id}:{revision+1}:editar')
 
 
 def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_actor_id=None):
@@ -148,6 +200,7 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
     digest = hashlib.sha256(json.dumps([action, payload, [p['sha256'] for p in photos]], sort_keys=True).encode()).hexdigest()
     with repo.transaction() as c:
         # Serializa también inicios de tareas distintas del mismo empleado.
+        repo.one(c, 'SELECT id FROM empresas WHERE id=%s FOR UPDATE', (empresa_id,))
         employee = repo.one(c, 'SELECT id FROM empleados WHERE id=%s AND empresa_id=%s AND activo=1 FOR UPDATE', (empleado_id, empresa_id))
         if not employee:
             raise VaciosError('Empleado no habilitado.', 403)
@@ -176,8 +229,10 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
                 raise VaciosError('No puede iniciar una asignación de una fecha futura.')
             ensure_free(c, empresa_id, empleado_id)
             kind = task['tipo'] if planned_type else data.get('tipo_envases')
-            if web_actor_id is None and kind not in TIPOS:
-                raise VaciosError('Indique tipo_envases: propios, competencia o mixtos.')
+            if not planned_type:
+                if not kind:
+                    raise VaciosError('Indique tipo_envases antes de iniciar.')
+                catalogo.require_type(c, empresa_id, kind)
             c.execute("UPDATE cv_tareas SET estado='en_curso', inicio=%s, tipo=%s WHERE id=%s", (now, kind, task_id))
             repo.one(c, 'SELECT id FROM empresas WHERE id=%s FOR UPDATE', (empresa_id,))
             snapshot = tramos.objectives(c, empresa_id)
@@ -188,8 +243,7 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
             if state != 'en_curso' or not segment:
                 raise VaciosError('Cambie de tipo con un tramo en curso y sin pausa.', 409)
             kind = data.get('tipo_envases')
-            if kind not in TIPOS:
-                raise VaciosError('Indique el próximo tipo de envases.')
+            catalogo.require_type(c, empresa_id, kind)
             close_segment(c, segment, now, data)
             repo.insert(c, 'cv_tramos', dict(tarea_id=task_id, tipo=kind, inicio=now))
         elif action == 'pausar':
@@ -221,13 +275,13 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
                 close_segment(c, segment, now, closing)
                 sums = {k: 0 for k in TIPOS}
                 for s in repo.all_rows(c, 'SELECT tipo,cajones_reales FROM cv_tramos WHERE tarea_id=%s', (task_id,)):
-                    sums[s['tipo']] += s['cajones_reales']
+                    sums[s['tipo']] = sums.get(s['tipo'], 0) + s['cajones_reales']
                 submitted = data.get('desglose')
                 if planned_type and submitted is None:
                     submitted = sums
-                if not isinstance(submitted, dict) or set(submitted) != set(TIPOS):
-                    raise VaciosError('Confirme desglose con cajones de propios, competencia y mixtos, incluidos ceros.')
-                if {k: integer(submitted[k], k, maximum=2000000000) for k in TIPOS} != sums:
+                if not isinstance(submitted, dict) or set(submitted) != set(sums):
+                    raise VaciosError('Confirme el desglose de cantidades por tipo de envase.')
+                if {k: integer(submitted.get(k, 0), k, maximum=2000000000) for k in sums} != sums:
                     raise VaciosError('El desglose no coincide con las cantidades de los tramos.')
                 actual = sum(sums.values())
                 if actual > 2000000000:
@@ -235,8 +289,7 @@ def command(empresa_id, empleado_id, task_id, action, data, files=(), *, web_act
                 kind = task['tipo'] if planned_type else None
             else:
                 kind = data.get('tipo_envases', task.get('tipo')) if web_actor_id is None else task.get('tipo')
-                if kind not in TIPOS:
-                    raise VaciosError('El operario debe informar el tipo de envases desde FichaYA antes de cerrar.')
+                catalogo.require_type(c, empresa_id, kind, active=False)
                 actual = quantity(data)
             note = text_field(data, 'observacion', 2000, required=actual != task['pallets_asignados'] * 50)
             c.execute('UPDATE cv_pausas SET fin=%s WHERE tarea_id=%s AND fin IS NULL', (now, task_id))
@@ -390,13 +443,21 @@ def review(empresa_id, actor_id, task_id, data):
         audit(c, task_id, 'web', actor_id, 'revisar', {k: v for k, v in data.items() if k != 'csrf_token'})
 
 
-def dashboard(empresa_id, desde, hasta):
+def dashboard(empresa_id, desde, hasta, *, filters=None):
     with repo.transaction(read_only=True) as c:
         rows = repo.tasks(c, empresa_id, desde=desde, hasta=hasta)
         pauses = repo.all_rows(c, """SELECT x.* FROM cv_pausas x JOIN cv_tareas t ON t.id=x.tarea_id
             JOIN cv_planes p ON p.id=t.plan_id WHERE t.empresa_id=%s AND p.fecha BETWEEN %s AND %s""", (empresa_id, desde, hasta))
         segments = repo.all_rows(c, """SELECT x.* FROM cv_tramos x JOIN cv_tareas t ON t.id=x.tarea_id
             JOIN cv_planes p ON p.id=t.plan_id WHERE t.empresa_id=%s AND p.fecha BETWEEN %s AND %s""", (empresa_id, desde, hasta))
+    if filters:
+        rows = [t for t in rows if
+            (not filters.get('sucursal_id') or t['sucursal_id'] == filters['sucursal_id']) and
+            (not filters.get('empleado_id') or t['empleado_id'] == filters['empleado_id']) and
+            (not filters.get('tipo') or t['tipo'] == filters['tipo']) and
+            (not filters.get('estado') or t['estado'] == filters['estado']) and
+            (not filters.get('q') or filters['q'].casefold() in (str(t['id'])+' '+t['empleado_nombre']).casefold())]
+    kinds = list(dict.fromkeys([*TIPOS, *[t['tipo'] for t in rows if t.get('tipo')], *[s['tipo'] for s in segments], *[o['tipo'] for t in rows for o in json.loads(t.get('objetivos_snapshot') or '[]')]]))
     by_task, by_segment = defaultdict(list), defaultdict(list)
     for pause in pauses:
         by_task[pause['tarea_id']].append(pause)
@@ -411,7 +472,7 @@ def dashboard(empresa_id, desde, hasta):
         group = groups.setdefault(task['empleado_id'], dict(empleado_id=task['empleado_id'], nombre=task['empleado_nombre'], asignados=0,
             aprobados=0, cajones=0, segundos=0, pausas=0, pendientes_revision=0, historicos=0,
             pallets_pendientes_aprobacion=0, pallets_realizados=0,
-            tipos={k: dict(tipo=k, pallets=0, segundos=0, pausas=0, esperado=0, sin_objetivo=False, asignados=0, aprobados=0, cajones_planificados=0) for k in TIPOS}))
+            tipos={k: dict(tipo=k, pallets=0, segundos=0, pausas=0, esperado=0, sin_objetivo=False, asignados=0, aprobados=0, cajones_planificados=0) for k in kinds}))
         group['asignados'] += task['pallets_asignados']
         group['pendientes_revision'] += task['estado'] == 'finalizada'
         if task['estado'] in ('finalizada', 'aprobada'):
@@ -462,7 +523,7 @@ def dashboard(empresa_id, desde, hasta):
 
 def type_dashboard(groups):
     result = []
-    for kind in TIPOS:
+    for kind in dict.fromkeys(t['tipo'] for g in groups for t in g['tipos']):
         entries = [t for g in groups for t in g['tipos'] if t['tipo'] == kind]
         item = dict(tipo=kind, **{field: sum(t[field] for t in entries) for field in
             ('pallets', 'segundos', 'pausas', 'asignados', 'aprobados', 'cajones_planificados', 'esperado')})

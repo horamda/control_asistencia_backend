@@ -150,7 +150,7 @@ def test_mobile_lists_three_cards_with_planned_types(database, monkeypatch):
     client = app.test_client()
     headers = {'Authorization': 'Bearer 10'}
     config = client.get('/api/v1/mobile/vacios/config', headers=headers).json
-    assert config['version_contrato'] == '1.64.0' and config['planificacion_por_tipo'] is True
+    assert config['version_contrato'] == '1.65.0' and config['planificacion_por_tipo'] is True
     listed = client.get('/api/v1/mobile/vacios/asignaciones', headers=headers).json['items']
     inbox = client.get('/api/v1/mobile/tareas/bandeja?desde=2026-12-15&hasta=2026-12-15', headers=headers).json['items']
     assert {t['id'] for t in listed} == {t['id'] for t in tasks}

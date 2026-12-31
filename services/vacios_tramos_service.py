@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from repositories import vacios_repository as repo
 from services.carga_service import CargaError, now_local
+from services import vacios_catalogo_service as catalogo
 
 TIPOS = ('propios', 'competencia', 'mixtos')
 
@@ -14,13 +15,11 @@ def objectives(c, company):
     found = {r['tipo']: r for r in rows}
     return [dict(tipo=k, id=found[k]['id'] if k in found else None,
                  pallets_hora=float(found[k]['pallets_hora']) if k in found and found[k]['pallets_hora'] is not None else None)
-            for k in TIPOS]
+            for k in dict.fromkeys([r['codigo'] for r in catalogo.catalog(c, company)] + list(found))]
 
 
 def save_objective(company, actor, data):
     kind = data.get('tipo')
-    if kind not in TIPOS:
-        raise CargaError('Tipo de envases inválido.')
     try:
         rate = None if data.get('activo') == '0' else Decimal(str(data.get('pallets_hora')))
         if rate is not None and (not rate.is_finite() or not Decimal('0.001') <= rate <= 1000000 or rate != rate.quantize(Decimal('0.001'))):
@@ -29,6 +28,7 @@ def save_objective(company, actor, data):
         raise CargaError('Objetivo: ingrese pallets/h entre 0,001 y 1000000, hasta tres decimales.')
     with repo.transaction() as c:
         repo.one(c, 'SELECT id FROM empresas WHERE id=%s FOR UPDATE', (company,))
+        catalogo.require_type(c, company, kind)
         previous = next(r for r in objectives(c, company) if r['tipo'] == kind)
         if str(previous['id'] or '') != str(data.get('version', '')):
             raise CargaError('El objetivo cambió. Recargue antes de guardar.', 409)
@@ -48,7 +48,8 @@ def breakdown(task, segments, pauses, now):
     targets = {r['tipo']: r['pallets_hora'] for r in snapshot}
     result = []
     measured = task.get('modo_registro') in ('tramos', 'por_tipo')
-    for kind in TIPOS:
+    kinds = dict.fromkeys([*TIPOS, *targets, *[s['tipo'] for s in segments], *([task['tipo']] if task.get('tipo') else [])])
+    for kind in kinds:
         selected = [s for s in segments if s['tipo'] == kind]
         total = paused = effective = 0
         for s in selected:
