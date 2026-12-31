@@ -14,6 +14,10 @@
     <a class="chip" href="{{ url_for('vacios_web.reasons', empresa_id=empresa_id) }}">Motivos de pausa</a>
     <a class="chip" href="{{ url_for('vacios_web.objectives', empresa_id=empresa_id) }}">Objetivos</a>
   </nav>
+  <form method="get" class="cv-actions cv-unit-view">
+    {% for key,value in request.args.items() if key != 'unidad_kpi' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <label>Ver productividad en<select name="unidad_kpi"><option value="pallets" {% if cv_unit == 'pallets' %}selected{% endif %}>Pallets por hora</option><option value="cajones" {% if cv_unit == 'cajones' %}selected{% endif %}>Cajones por hora</option></select></label><button class="btn btn-secondary">Aplicar</button>
+  </form>
   {% block vacios_content %}{% endblock %}
 </section>
 {% endblock %}

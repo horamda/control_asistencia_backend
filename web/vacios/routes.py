@@ -14,6 +14,24 @@ from web.carga.carga_routes import scope
 vacios_web_bp = Blueprint('vacios_web', __name__, url_prefix='/clasificacion-vacios')
 
 
+@vacios_web_bp.before_request
+def unit_preference():
+    if 'unidad_kpi' in request.args:
+        session['cv_unidad_kpi'] = service.units.unit(request.args['unidad_kpi'])
+
+
+@vacios_web_bp.app_context_processor
+def unit_context():
+    selected = session.get('cv_unidad_kpi', 'pallets')
+    factor = 50 if selected == 'cajones' else 1
+    def display(value, unit=None):
+        scale = factor if unit is None else (50 if unit == 'cajones' else 1)
+        return f'{float(value) * scale:,.2f}'.rstrip('0').rstrip('.').replace(',', '') if value is not None else '—'
+    def rate(pallets, seconds):
+        return display(float(pallets) * 3600 / seconds) if seconds else '—'
+    return dict(cv_unit=selected, cv_factor=factor, cv_quantity=display, cv_rate=rate)
+
+
 @vacios_web_bp.get('/tipos-envase')
 @permission_required('clasificacion_vacios', 'ver')
 def container_types():
@@ -300,6 +318,7 @@ def objectives():
         history = repo.all_rows(c, 'SELECT * FROM cv_objetivos WHERE empresa_id=%s ORDER BY id DESC LIMIT 100', (empresa_id,))
     for row in rows:
         row.update(id=row['tipo'], nombre=catalog_types.get(row['tipo'],{}).get('nombre',row['tipo'].capitalize()), version=row['id'] or '', activo=int(row['pallets_hora'] is not None))
+        row['valor_entrada'] = row['pallets_hora'] * (50 if session.get('cv_unidad_kpi') == 'cajones' else 1) if row['pallets_hora'] is not None else None
     return render_template('vacios/objectives.html', empresa_id=empresa_id, rows=rows, history=history, general=general, candidates=candidates, year=year)
 
 
@@ -310,6 +329,8 @@ def save_objective(kind):
     empresa_id, _ = scope()
     data = request.form.to_dict()
     data['tipo'] = kind
+    if 'valor_entrada' in data:
+        data['pallets_hora'] = data['valor_entrada']
     service.tramos.save_objective(empresa_id, session['user_id'], data)
     flash('Objetivo guardado. Se aplicará a las asignaciones que se inicien a partir de ahora.', 'success')
     return redirect(url_for('vacios_web.objectives', empresa_id=empresa_id))

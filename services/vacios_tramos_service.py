@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from repositories import vacios_repository as repo
 from services.carga_service import CargaError, now_local
 from services import vacios_catalogo_service as catalogo
+from services.vacios_unidades import unit
 
 TIPOS = ('propios', 'competencia', 'mixtos')
 
@@ -20,12 +21,15 @@ def objectives(c, company):
 
 def save_objective(company, actor, data):
     kind = data.get('tipo')
+    selected = unit(data.get('unidad_objetivo', 'pallets'))
     try:
         rate = None if data.get('activo') == '0' else Decimal(str(data.get('pallets_hora')))
+        if rate is not None and selected == 'cajones':
+            rate /= 50
         if rate is not None and (not rate.is_finite() or not Decimal('0.001') <= rate <= 1000000 or rate != rate.quantize(Decimal('0.001'))):
             raise ValueError()
     except (InvalidOperation, ValueError):
-        raise CargaError('Objetivo: ingrese pallets/h entre 0,001 y 1000000, hasta tres decimales.')
+        raise CargaError('Objetivo inválido: use un equivalente entre 0,001 y 1000000 pallets/h, con hasta tres decimales (1 pallet = 50 cajones).')
     with repo.transaction() as c:
         repo.one(c, 'SELECT id FROM empresas WHERE id=%s FOR UPDATE', (company,))
         catalogo.require_type(c, company, kind)
@@ -68,6 +72,7 @@ def breakdown(task, segments, pauses, now):
             segundos_efectivos=effective if measured else None, objetivo_pallets_hora=target,
             segundos_esperados=expected if valid else None,
             pallets_hora=actual * 3600 / effective if valid and effective else None,
+            cajones_hora=quantity * 3600 / effective if valid and effective else None,
             rendimiento_pct=expected / effective * 100 if valid and expected is not None and effective else None,
             desvio_segundos=effective - expected if valid and expected is not None else None,
             completo=measured and all(s['cajones_reales'] is not None for s in selected)))

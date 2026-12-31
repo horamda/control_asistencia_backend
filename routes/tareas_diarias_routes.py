@@ -99,10 +99,10 @@ def inbox():
         dates = ' AND fecha BETWEEN %s AND %s'
         args += (start, end)
     tasks = '''SELECT id,'tareas' modulo,tarea_nombre titulo,fecha,estado,revision,hora_programada,
-        NULL tipo_envases,NULL modo_registro,NULL pallets_asignados FROM td_asignaciones
+        NULL tipo_envases,NULL modo_registro,NULL pallets_asignados,NULL unidad_asignacion FROM td_asignaciones
         WHERE empresa_id=%s AND empleado_id=%s''' + dates
-    empties = '''SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',t.pallets_asignados,' pallets', CASE WHEN t.modo_registro='por_tipo' THEN CONCAT(' - ',COALESCE(t.tipo_nombre,t.tipo)) ELSE '' END) titulo,
-        p.fecha,t.estado,t.revision,NULL hora_programada,t.tipo tipo_envases,t.modo_registro,t.pallets_asignados FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id
+    empties = '''SELECT t.id,'vacios' modulo,CONCAT('Clasificación de ',IF(t.unidad_asignacion='cajones',ROUND(t.pallets_asignados*50),t.pallets_asignados),' ',t.unidad_asignacion, CASE WHEN t.modo_registro='por_tipo' THEN CONCAT(' - ',COALESCE(t.tipo_nombre,t.tipo)) ELSE '' END) titulo,
+        p.fecha,t.estado,t.revision,NULL hora_programada,t.tipo tipo_envases,t.modo_registro,t.pallets_asignados,t.unidad_asignacion FROM cv_tareas t JOIN cv_planes p ON p.id=t.plan_id
         WHERE t.empresa_id=%s AND t.empleado_id=%s''' + dates.replace('fecha', 'p.fecha')
     sql = tasks if module == 'tareas' else empties if module == 'vacios' else tasks + ' UNION ALL ' + empties
     if not module:
@@ -142,7 +142,9 @@ def inbox():
     for row in rows:
         row['tipo_fijado'] = row.get('modo_registro') == 'por_tipo'
         if row.get('pallets_asignados') is not None:
-            row['pallets_asignados'] = int(row['pallets_asignados'])
+            row['pallets_asignados'] = float(row['pallets_asignados'])
+            row['cajones_asignados'] = round(row['pallets_asignados'] * 50)
+            row['cantidad_asignada'] = row['cajones_asignados'] if row.get('unidad_asignacion') == 'cajones' else row['pallets_asignados']
         row.update(service.schedule_metadata(row))
         row['url'] = f"/api/v1/mobile/{row['modulo']}/asignaciones/{row['id']}"
     return jsonify(serialize(dict(items=rows, conteos=counts, total=total, page=page, per_page=30, activa=active[0] if active else None,

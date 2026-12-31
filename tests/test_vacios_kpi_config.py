@@ -70,8 +70,8 @@ def test_mobile_config_and_detail_contract(database, monkeypatch):
     headers = {'Authorization': 'Bearer 10'}
     base = '/api/v1/mobile/vacios'
     config = client.get(base + '/config', headers=headers).json
-    assert config['version_contrato'] == '1.65.0'
-    assert config['objetivo_general']['objetivos'] == [dict(anio=2026, pallets_hora=4.5)]
+    assert config['version_contrato'] == '1.66.0'
+    assert config['objetivo_general']['objetivos'] == [dict(anio=2026, pallets_hora=4.5, cajones_hora=225)]
     detail = client.get(f'{base}/asignaciones/{tid}', headers=headers).json
     assert detail['kpi_productividad']['estado'] == 'sin_datos'
     assert detail['kpi_productividad']['objetivo'] == 4.5

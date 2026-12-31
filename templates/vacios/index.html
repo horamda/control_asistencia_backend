@@ -4,28 +4,28 @@
 {% include 'vacios/_filters.html' %}
 <p class="cv-muted">Datos del {{ desde }} al {{ hasta }}, según la fecha del plan. Las asignaciones anuladas no suman producción ni pallets asignados.</p>
 <div class="grid-kpis">
- <div class="kpi-card"><span class="kpi-label">Pallets asignados</span><span class="kpi-value">{{ dashboard|sum(attribute='asignados') }}</span><small class="kpi-desc">Trabajo encargado, sin anulaciones</small></div>
- <div class="kpi-card"><span class="kpi-label">Pallets realizados</span><span class="kpi-value">{{ dashboard|sum(attribute='pallets_realizados')|round(2) }}</span><small class="kpi-desc">Tareas finalizadas y aprobadas</small></div>
- <div class="kpi-card"><span class="kpi-label">Pallets por aprobar</span><span class="kpi-value">{{ dashboard|sum(attribute='pallets_pendientes_aprobacion')|round(2) }}</span><small class="kpi-desc">{{ dashboard|sum(attribute='pendientes_revision') }} tareas pendientes de revisión</small></div>
- <div class="kpi-card"><span class="kpi-label">Pallets aprobados</span><span class="kpi-value">{{ dashboard|sum(attribute='pallets')|round(2) }}</span><small class="kpi-desc">Producción validada para el KPI</small></div>
+ <div class="kpi-card"><span class="kpi-label">{{ cv_unit|capitalize }} asignados</span><span class="kpi-value">{{ cv_quantity(dashboard|sum(attribute='asignados')) }}</span><small class="kpi-desc">Trabajo encargado, sin anulaciones</small></div>
+ <div class="kpi-card"><span class="kpi-label">{{ cv_unit|capitalize }} realizados</span><span class="kpi-value">{{ cv_quantity(dashboard|sum(attribute='pallets_realizados')) }}</span><small class="kpi-desc">Tareas finalizadas y aprobadas</small></div>
+ <div class="kpi-card"><span class="kpi-label">{{ cv_unit|capitalize }} por aprobar</span><span class="kpi-value">{{ cv_quantity(dashboard|sum(attribute='pallets_pendientes_aprobacion')) }}</span><small class="kpi-desc">{{ dashboard|sum(attribute='pendientes_revision') }} tareas pendientes de revisión</small></div>
+ <div class="kpi-card"><span class="kpi-label">{{ cv_unit|capitalize }} aprobados</span><span class="kpi-value">{{ cv_quantity(dashboard|sum(attribute='pallets')) }}</span><small class="kpi-desc">Producción validada para el KPI</small></div>
 </div>
 <section class="cv-card cv-main-kpi">
- <h2>KPI: pallets por hora</h2>
+ <h2>KPI: {{ cv_unit }} por hora</h2>
  {% set segundos = dashboard|sum(attribute='segundos') %}{% set pallets = dashboard|sum(attribute='pallets') %}
- <strong class="cv-kpi">{{ ((pallets * 3600 / segundos)|round(2)) if segundos else '—' }} pallets/h</strong>
- <p><strong>{{ pallets|round(2) }} pallets aprobados ÷ {{ (segundos / 3600)|round(2) }} horas efectivas.</strong> El tiempo efectivo descuenta las pausas. Un pallet equivale a 50 cajones.</p>
+ <strong class="cv-kpi">{{ cv_rate(pallets, segundos) }} {{ cv_unit }}/h</strong>
+ <p><strong>{{ cv_quantity(pallets) }} {{ cv_unit }} aprobados ÷ {{ (segundos / 3600)|round(2) }} horas efectivas.</strong> El tiempo efectivo descuenta las pausas. Un pallet equivale a 50 cajones.</p>
  {% if not segundos %}<p class="cv-muted">Todavía no hay tiempo efectivo aprobado en este período para calcular el KPI.</p>{% endif %}
  {% if kpi_general is defined and kpi_general.objetivo is not none %}
- <p>Objetivo: <strong>{{ kpi_general.objetivo|round(2) }} pallets/h</strong> · <span class="cv-status-{{ kpi_general.estado }}">{{ {'verde':'Objetivo alcanzado','amarillo':'Cerca del objetivo','rojo':'Por debajo del objetivo','sin_datos':'Sin datos evaluables','sin_objetivo':'Sin objetivo'}[kpi_general.estado] }}</span></p>
+ <p>Objetivo: <strong>{{ cv_quantity(kpi_general.objetivo) }} {{ cv_unit }}/h</strong> · <span class="cv-status-{{ kpi_general.estado }}">{{ {'verde':'Objetivo alcanzado','amarillo':'Cerca del objetivo','rojo':'Por debajo del objetivo','sin_datos':'Sin datos evaluables','sin_objetivo':'Sin objetivo'}[kpi_general.estado] }}</span></p>
  {% else %}<p class="cv-muted">Sin meta configurada para este período. El KPI se calcula con la producción y el tiempo registrados.</p>{% endif %}
- <a href="{{ url_for('vacios_web.objectives', empresa_id=empresa_id) }}">Configurar meta de pallets/h</a>
+ <a href="{{ url_for('vacios_web.objectives', empresa_id=empresa_id) }}">Configurar meta de {{ cv_unit }}/h</a>
 </section>
 {% include 'vacios/_aprobaciones.html' %}
 {% include 'vacios/_assignments.html' %}
 <section class="cv-card"><h2>Productividad por operario</h2>
- <p>Realizados incluye lo pendiente de aprobación. Pallets/h usa únicamente producción y horas efectivas de tareas aprobadas; no se promedian las velocidades individuales.</p>
- <div class="cv-scroll table-responsive"><table><thead><tr><th>Operario</th><th>Asignados</th><th>Realizados</th><th>Por aprobar</th><th>Aprobados</th><th>Horas efectivas aprobadas</th><th>Pallets/h</th></tr></thead><tbody>
- {% for r in dashboard %}<tr><td>{{ r.nombre }}</td><td>{{ r.asignados }}</td><td>{{ r.pallets_realizados|round(2) }}</td><td>{{ r.pallets_pendientes_aprobacion|round(2) }}</td><td>{{ r.pallets|round(2) }}</td><td>{{ (r.segundos/3600)|round(2) }}</td><td><strong>{{ r.pallets_hora if r.pallets_hora is not none else '—' }}</strong></td></tr>{% else %}<tr><td colspan="7">Sin asignaciones en este período.</td></tr>{% endfor %}
+ <p>Realizados incluye lo pendiente de aprobación. {{ cv_unit|capitalize }}/h usa únicamente producción y horas efectivas de tareas aprobadas; no se promedian las velocidades individuales.</p>
+ <div class="cv-scroll table-responsive"><table><thead><tr><th>Operario</th><th>Asignados</th><th>Realizados</th><th>Por aprobar</th><th>Aprobados</th><th>Horas efectivas aprobadas</th><th>{{ cv_unit|capitalize }}/h</th></tr></thead><tbody>
+ {% for r in dashboard %}<tr><td>{{ r.nombre }}</td><td>{{ cv_quantity(r.asignados) }}</td><td>{{ cv_quantity(r.pallets_realizados) }}</td><td>{{ cv_quantity(r.pallets_pendientes_aprobacion) }}</td><td>{{ cv_quantity(r.pallets) }}</td><td>{{ (r.segundos/3600)|round(2) }}</td><td><strong>{{ cv_rate(r.pallets, r.segundos) }}</strong></td></tr>{% else %}<tr><td colspan="7">Sin asignaciones en este período.</td></tr>{% endfor %}
  </tbody></table></div>
 </section>
 <details class="cv-card"><summary>Producción aprobada por tipo</summary><p>Los registros históricos sin desglose por tipo se incluyen solamente en el total general.</p>{% set type_rows = dashboard_tipos|default([]) %}{% include 'vacios/_type_summary.html' %}</details>

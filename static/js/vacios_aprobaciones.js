@@ -6,8 +6,8 @@
   const summary = document.getElementById('cv-approve-summary');
   function update() {
     const selected = boxes.filter(box => box.checked);
-    const pallets = selected.reduce((sum, box) => sum + Number(box.dataset.pallets), 0);
-    summary.textContent = `${selected.length} asignaciones · ${pallets.toLocaleString('es-AR', { maximumFractionDigits: 2 })} pallets realizados`;
+    const pallets = (form.dataset.unit === 'cajones' ? 50 : 1) * selected.reduce((sum, box) => sum + Number(box.dataset.pallets), 0);
+    summary.textContent = `${selected.length} asignaciones · ${pallets.toLocaleString('es-AR', { maximumFractionDigits: 2 })} ${form.dataset.unit || 'pallets'} realizados`;
     button.disabled = selected.length === 0 || selected.length > 100;
     if (selected.length > 100) summary.textContent += ' · Seleccioná como máximo 100';
   }

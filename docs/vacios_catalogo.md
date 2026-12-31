@@ -31,3 +31,15 @@ Se mantiene la conversión de 50 cajones por pallet. El catálogo no cambia esa 
 ## Pruebas
 
 Usar `VACIOS_TEST_DB_PORT` con MariaDB local aislado. Las pruebas crean bases temporales, nunca producción. Cubren alta/edición/anulación/reactivación, permisos, CSRF, aislamiento por empresa, formularios desactualizados, saldos, estados, registro de producción con tipos nuevos, KPI y conservación de registros anteriores.
+
+## Unidades de asignación (contrato 1.66.0)
+
+Planificar incluye «Quiero asignar: Pallets / Cajones». La unidad se persiste en `cv_planes.unidad_carga` y `cv_tareas.unidad_asignacion`. La cantidad original se devuelve como `cantidad_asignada`, junto con `cajones_asignados` y `pallets_asignados` equivalentes. Las asignaciones anteriores quedan en pallets. Consultar, editar y aprobar muestra la unidad guardada; cambiar la unidad en edición convierte la cantidad y registra el cambio en el historial.
+
+1 pallet = 50 cajones. Se aceptan cajones enteros y pallets en incrementos de 0,02 (un cajón); 75 cajones equivalen a 1,5 pallets. Los saldos se comparan en cajones enteros. La migración `20261231_02_vacios_unidades` amplía los campos de cantidades a DECIMAL(14,2) y agrega las unidades sin alterar las cantidades existentes. Requiere desplegar ambos servicios coordinadamente; versiones anteriores del portal no manejan cantidades decimales.
+
+El selector «Ver productividad en» cambia cantidades agregadas, velocidades y metas entre pallets/h y cajones/h. La preferencia visual no modifica asignaciones. Se usan cantidades y segundos originales antes de redondear; producción aprobada / tiempo efectivo aprobado. Se admiten KPIs de empresa en ambas unidades, convirtiendo sus metas a una base común para conservar cumplimiento y semáforos.
+
+La API admite `cantidad` + `unidad_carga` en finalizar/cambiar_tipo, o el formato anterior `pallets_completos` + `cajones_adicionales`, nunca ambos juntos. Los registros por tipo pueden finalizarse desde el portal con permiso de edición y quedan auditados con el usuario supervisor. Los tramos históricos mantienen el cierre con confirmación de desglose desde FichaYA.
+
+Flutter muestra la unidad guardada y ofrece carga directa en cajones o pallets completos más cajones adicionales. Al cambiar de unidad conserva la cantidad. El envío sigue siendo compatible con el formato anterior y con su reintento idempotente. Android requiere instalar la compilación que incluya estos cambios de interfaz; el servidor sigue aceptando la carga tradicional.

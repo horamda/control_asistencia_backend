@@ -44,7 +44,7 @@ def config():
         general = service.kpi_service.configuration(c, emp['empresa_id'], service.now_local().year, service.now_local().year)
     return jsonify(serialize(dict(habilitado=available, cajones_por_pallet=50, tipos=[t['codigo'] for t in types if t['codigo'] in service.TIPOS],
         tipos_catalogo=[dict(codigo=t['codigo'], nombre=t['nombre']) for t in types],
-        version_contrato='1.65.0', planificacion_por_tipo=True, registro_por_tramos=True, objetivos=objectives, objetivo_general=general,
+        unidades_carga=['pallets', 'cajones'], unidades_kpi=['pallets/h', 'cajones/h'], version_contrato='1.66.0', planificacion_por_tipo=True, registro_por_tramos=True, objetivos=objectives, objetivo_general=general,
         motivos_pausa=reasons, max_fotos=5, max_foto_bytes=5 * 1024 * 1024,
         fecha_servidor=service.now_local(), zona_horaria='America/Argentina/Buenos_Aires')))
 

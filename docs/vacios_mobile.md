@@ -1,4 +1,4 @@
-# Clasificación de envases vacíos — contrato FichaYA 1.65.0
+# Clasificación de envases vacíos — contrato FichaYA 1.66.0
 
 ## Catálogo de envases (31/12/2026)
 
@@ -52,7 +52,7 @@ Base `/api/v1/mobile/vacios`. Bearer de empleado activo en todas las rutas, incl
 
 ## Configuración, listado y tarjetas
 
-`GET /config` devuelve version_contrato=1.65.0, planificacion_por_tipo=true, registro_por_tramos=true (compatibilidad), habilitado, cajones_por_pallet=50, tipos, motivos_pausa, objetivos por tipo, objetivo_general anual, max_fotos=5, max_foto_bytes=5242880, fecha_servidor y zona_horaria=America/Argentina/Buenos_Aires. Habilitado indica alguna asignación actual o histórica. Motivos `{id,nombre,requiere_observacion:0|1}` se consultan desde servidor.
+`GET /config` devuelve version_contrato=1.66.0, planificacion_por_tipo=true, registro_por_tramos=true (compatibilidad), habilitado, cajones_por_pallet=50, tipos, motivos_pausa, objetivos por tipo, objetivo_general anual, max_fotos=5, max_foto_bytes=5242880, fecha_servidor y zona_horaria=America/Argentina/Buenos_Aires. Habilitado indica alguna asignación actual o histórica. Motivos `{id,nombre,requiere_observacion:0|1}` se consultan desde servidor.
 
 `GET /asignaciones?page=1`: `{items,total,page,per_page:30,activa_id,fecha_servidor}`. Orden fecha descendente/ID descendente. Cada item incluye id, plan_id, empleado_id, fecha, sucursal_id, pallets_asignados, estado, revision, tipo, modo_registro y **tipo_fijado**. En por_tipo, tipo_fijado=true y tipo es el código estable del catálogo, incluso pendiente; tipo_nombre contiene la etiqueta guardada.
 
@@ -216,3 +216,9 @@ La anulación libera la actividad del empleado, excluye la asignación de produc
 Requiere migración `scripts/migrate_20261215_04_anular_asignaciones.py`, incluida en bootstrap.
 
 En modo tramos, anular cierra también el tramo abierto sin inventar su cantidad. Se conservan los tramos cerrados y las cantidades ya confirmadas. No se calculan rendimientos de anuladas.
+
+### Cantidades y unidades
+
+Las asignaciones incorporan `unidad_asignacion` (`pallets` / `cajones`), `cantidad_asignada` en esa unidad y `cajones_asignados`. `pallets_asignados` conserva su significado y ahora puede ser decimal: no truncarlo a entero. `metricas.cajones_hora`, `kpi_productividad.cajones_hora` y `objetivo_cajones_hora` son alternativas a los campos existentes. Config incluye `unidades_carga` y `unidades_kpi`.
+
+Para finalizar en cajones: `{revision, envio_id, cantidad: 75, unidad_carga: "cajones", observacion: "..."}`. En pallets, `cantidad: 1.5, unidad_carga: "pallets"` representa los mismos 75 cajones. No combinar estos campos con `pallets_completos/cajones_adicionales`. La cantidad debe equivaler a cajones enteros; se mantienen validaciones de discrepancias, revisión, estado, permisos y desglose de tramos.

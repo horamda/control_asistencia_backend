@@ -7,6 +7,19 @@
   }
   revealEdit();
   window.addEventListener('hashchange', revealEdit);
+  document.querySelectorAll('[data-quantity-unit]').forEach(select => {
+    let previous = select.value;
+    select.addEventListener('change', () => {
+      const input = select.form.querySelector('[data-quantity-value]');
+      if (input.value !== '' && previous !== select.value) {
+        input.value = Math.round(Number(input.value) * (select.value === 'cajones' ? 50 : 1 / 50) * 100) / 100;
+      }
+      input.step = select.value === 'cajones' ? '1' : '0.02';
+      if (Number(input.min) > 0) input.min = input.step;
+      input.max = select.value === 'cajones' ? '50000000' : '1000000';
+      previous = select.value;
+    });
+  });
   const clock = document.getElementById('cv-clock');
   if (clock) {
     const started = performance.now();
