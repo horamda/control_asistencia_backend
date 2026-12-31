@@ -14,7 +14,7 @@ def test_exact_conversion(value,unit,expected):
     assert units.boxes(value,unit)==expected
 
 
-@pytest.mark.parametrize('value,unit', [('1.1','cajones'),('0.01','pallets'),('-1','cajones'),('NaN','pallets'),('Infinity','pallets'),('1','envases'),('50000001','cajones')])
+@pytest.mark.parametrize('value,unit', [('1.1','cajones'),('0.01','pallets'),('-1','cajones'),('NaN','pallets'),('Infinity','pallets'),('1e999999999','pallets'),('1','envases'),('50000001','cajones')])
 def test_reject_fractional_boxes_invalid_units_and_limits(value,unit):
     with pytest.raises(s.VaciosError):units.boxes(value,unit)
 

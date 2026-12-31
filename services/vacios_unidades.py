@@ -1,5 +1,5 @@
 """Exact quantity validation; stored pallet equivalents always represent whole boxes."""
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 from services.carga_service import CargaError
 
 CAJONES_POR_PALLET = 50
@@ -20,7 +20,7 @@ def boxes(value, selected='pallets', *, minimum=0):
         if not total.is_finite() or total != total.to_integral_value() or not minimum <= total <= 50000000:
             raise ValueError()
         return int(total)
-    except (InvalidOperation, ValueError, TypeError):
+    except (DecimalException, ValueError, TypeError):
         raise CargaError('Cantidad inválida: use cajones enteros o pallets equivalentes a cajones enteros (1 pallet = 50 cajones). Máximo 1.000.000 pallets.')
 
 
