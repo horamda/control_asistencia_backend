@@ -19,6 +19,7 @@ from services.carga_service import CargaError as Error, now_local
 EMPLEADO, JEFE, RRHH, SEGURIDAD = "empleado", "jefe_directo", "rrhh", "responsable_sh"
 JEFE_SUPERIOR = "jefe_superior"
 DESTINATARIOS = {
+    "empresa": "Todos los empleados activos de la empresa",
     EMPLEADO: "El empleado",
     JEFE: "Jefe directo",
     JEFE_SUPERIOR: "Jefe del jefe directo",
@@ -46,6 +47,9 @@ def _revision(modulo, nombre, descripcion, destinatarios=(JEFE, RRHH), posibles=
 
 
 CATALOGO = [
+    _r("cumpleanos", "empleado", "Cumpleaños",
+       "Aviso del cumpleaños a todos los empleados activos de la misma empresa. Una vez por persona y día, también en la campana.",
+       destinatarios=("empresa",), parametro=dict(etiqueta="Hora del aviso (hora argentina)", default=8, min=0, max=23)),
     _r("tareas_diarias", "empleado", "Tareas diarias", "Resumen del plan, anulaciones y devoluciones. Desactivar silencia el push; la bandeja se conserva. Aprobaciones solo en bandeja."),
     _r("vacios", "empleado", "Clasificación de vacíos", "Resumen de asignaciones y anulaciones. Desactivar silencia el push; la bandeja se conserva. Aprobaciones solo en bandeja."),
     dict(_r("tareas_recordatorio", "empleado", "Recordatorio de tareas con horario",
@@ -93,6 +97,7 @@ POR_CLAVE = {r["clave"]: r for r in CATALOGO}
 
 # Regla de cada tipo de push. Los que no estan (comunicado, prueba) no tienen regla: salen siempre y al momento.
 TIPO_REGLA = {
+    "cumpleanos": "cumpleanos",
     "tarea_diaria": "tareas_diarias", "vacios_asignacion": "vacios",
     "tareas_recordatorio": "tareas_recordatorio",
     "reunion_nueva": "reuniones", "reunion_cambio": "reuniones", "reunion_cancelada": "reuniones",

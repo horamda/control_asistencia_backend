@@ -1,8 +1,8 @@
 """Notificaciones push: envia la cola y los comunicados programados cada minuto; cada 5 minutos encola los
 recordatorios de reuniones y los avisos de ingreso y salida sin fichar; a las 8 los de acciones de seguridad por vencer y a
-las 9 los de vacaciones (inicio y solicitudes sin resolver).
-Sin Firebase configurado los trabajos de push no hacen nada (los comunicados programados igual quedan en la
-bandeja de la app)."""
+las 9 los de vacaciones (inicio y solicitudes sin resolver). Cumpleaños: cada cinco minutos, desde la hora
+configurada por empresa (08:00 por defecto), con recuperación tras reinicios del mismo día.
+Sin Firebase no se envía push; los avisos que usan la bandeja, incluidos cumpleaños, se conservan allí."""
 
 import logging
 from datetime import datetime, timedelta
@@ -79,6 +79,14 @@ def vacaciones():
             log.exception("Error encolando avisos de vacaciones")
 
 
+def cumpleanos():
+    try:
+        from services.cumpleanos_service import avisar
+        avisar()
+    except Exception:
+        logging.getLogger(__name__).exception("Error encolando avisos de cumpleaños")
+
+
 def init_push_scheduler(app):
     global _scheduler
     if _scheduler is not None:
@@ -86,6 +94,9 @@ def init_push_scheduler(app):
     zone = ZoneInfo("America/Argentina/Buenos_Aires")
     _scheduler = BackgroundScheduler(daemon=True, timezone=zone)
     inicio = datetime.now(zone) + timedelta(seconds=30)
+    # A las 08:00 por defecto; revisa cada cinco minutos para recuperar reinicios del mismo día.
+    _scheduler.add_job(cumpleanos, "cron", minute="*/5", second=0, id="push_cumpleanos",
+                       max_instances=1, coalesce=True, next_run_time=inicio)
     _scheduler.add_job(tareas_programadas, "interval", minutes=1, id="push_tareas_recordatorios",
                        max_instances=1, coalesce=True, next_run_time=inicio + timedelta(seconds=10))
     _scheduler.add_job(recordar, "interval", minutes=5, id="push_recordatorios", max_instances=1, coalesce=True,

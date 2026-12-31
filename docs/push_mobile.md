@@ -155,6 +155,7 @@ Todos traen `notification` (título y texto listos para mostrar) y `data` con st
 
 | `data.tipo` | Cuándo | Otros campos |
 |---|---|---|
+| `cumpleanos` | Desde las 08:00 de Argentina, a todos los empleados activos de la misma empresa; una vez por cumpleañero y fecha. También en campana. | `fecha`, `notificacion_id`, `ruta` = `/notificaciones`, `vence_at` (fin del día). Sin edad ni año de nacimiento. |
 | `reunion_nueva` | Se creó una reunión a la que está convocado | `reunion_id`, `ruta` |
 | `reunion_cambio` | Cambió horario, días o lugar | `reunion_id`, `ruta` |
 | `reunion_cancelada` / `reunion_reactivada` | Se canceló o reactivó una fecha | `reunion_id`, `fecha`, `ruta` |

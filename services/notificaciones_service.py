@@ -25,6 +25,7 @@ POR_PAGINA_MAX = 50
 
 # tipo de push -> (modulo, tipo de referencia, campo de datos con el id del registro). modulo es el filtro de la app.
 CATALOGO = {
+    "cumpleanos": ("comunicados", None, None),
     "vacios_asignacion": ("vacios", "vacios_asignacion", "asignacion_id"),
     "tarea_diaria": ("tareas", "tarea_diaria", "asignacion_id"),
     "fichada_ingreso_faltante": ("asistencia", None, "asistencia_id"),
