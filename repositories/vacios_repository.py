@@ -1,5 +1,18 @@
 """Persistencia de clasificación. Todas las mutaciones se transaccionan en el servicio."""
-from repositories.carga_repository import transaction, one, all_rows, insert
+from repositories.carga_repository import transaction, one as _one, all_rows as _all_rows, insert
+from services.vacios_unidades import number, assignment
+
+
+def normalize(row):
+    return assignment({key: number(value) for key, value in row.items()}) if row else row
+
+
+def one(cursor, sql, params=()):
+    return normalize(_one(cursor, sql, params))
+
+
+def all_rows(cursor, sql, params=()):
+    return [normalize(row) for row in _all_rows(cursor, sql, params)]
 
 
 def tasks(c, empresa_id, empleado_id=None, desde=None, hasta=None, page=None):

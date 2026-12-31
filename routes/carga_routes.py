@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from io import BytesIO
 
 from flask import Blueprint, g, jsonify, request, send_file
@@ -13,6 +14,8 @@ carga_mobile_bp = Blueprint('carga_mobile', __name__, url_prefix='/api/v1/mobile
 
 
 def serialize(value):
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
     if isinstance(value, datetime):
         return value.isoformat() + '-03:00' if value.tzinfo is None else value.isoformat()
     if isinstance(value, date):
