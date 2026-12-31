@@ -12,7 +12,12 @@ def main():
     load_dotenv(override=False)
     # This entrypoint owns a dedicated scheduler; never duplicate it in workers.
     os.environ['SCHEDULER_IN_WEB'] = '0'
-    subprocess.run([sys.executable, 'scripts/bootstrap_schema.py'], check=True)
+    portal = os.getenv('APP_PORTAL', 'admin').strip().lower()
+    if portal not in {'admin', 'deposito'}:
+        raise RuntimeError('APP_PORTAL debe ser admin o deposito')
+    warehouse = portal == 'deposito'
+    if not warehouse:
+        subprocess.run([sys.executable, 'scripts/bootstrap_schema.py'], check=True)
     storage = os.getenv('RATELIMIT_STORAGE_URI', 'memory://')
     workers = int(os.getenv('WEB_CONCURRENCY', '2' if storage.startswith(('redis://', 'rediss://')) else '1'))
     if workers > 1 and storage == 'memory://':
@@ -32,7 +37,8 @@ def main():
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, stop)
     try:
-        children.append(subprocess.Popen([sys.executable, 'scripts/run_scheduler.py']))
+        if not warehouse:
+            children.append(subprocess.Popen([sys.executable, 'scripts/run_scheduler.py']))
         children.append(subprocess.Popen([sys.executable, '-m', 'gunicorn', 'app:app', '--bind', '0.0.0.0:' + os.getenv('PORT', '8080'), '--workers', str(workers), '--worker-class', 'gthread', '--threads', str(threads), '--timeout', os.getenv('GUNICORN_TIMEOUT', '120')]))
         while not stopping and all(child.poll() is None for child in children):
             time.sleep(1)

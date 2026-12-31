@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends ('deposito/base.html' if deposito_portal is defined else 'base.html') %}
 {% block title %}{{ 'Editar' if record_id else 'Crear' }} {{ 'vehículo' if kind == 'camiones' else 'horario' }}{% endblock %}
 {% block content %}<div class="content-stack"><h2>{{ 'Editar' if record_id else 'Crear' }} {{ 'vehículo' if kind == 'camiones' else 'horario' }}</h2>
 {% if error %}<p class="errors" role="alert">{{ error }}</p>{% endif %}

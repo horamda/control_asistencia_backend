@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends ("deposito/base.html" if deposito_portal|default(false) else "base.html") %}
 {% block title %}Error {{ code }}{% endblock %}
 {% block content %}
 <h2>Error {{ code }}</h2>
@@ -7,6 +7,6 @@
 <p class="helper-text">Si el problema persiste, informe este codigo a soporte: <code>{{ request_id }}</code></p>
 {% endif %}
 <div class="actions">
-  <a class="btn" href="/dashboard">Volver al panel</a>
+  <a class="btn" href="{{ '/deposito/' if deposito_portal|default(false) else '/dashboard' }}">Volver al inicio</a>
 </div>
 {% endblock %}

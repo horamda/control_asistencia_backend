@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends ('deposito/base.html' if deposito_portal is defined else 'base.html') %}
 {% block title %}Validación #{{ row.id }}{% endblock %}
 {% block content %}<div class="content-stack">
 <div class="section-head"><div><div class="section-kicker">{{ 'Carga inicial' if row.tipo == 'inicial' else 'Recarga' }}</div><h2>Validación #{{ row.id }}</h2><p>{{ row.registrado_at.strftime('%d/%m/%Y %H:%M:%S') }} · Hora argentina</p></div><a class="btn btn-secondary" href="{{ url_for('carga_web.index', empresa_id=empresa_id) }}">Volver</a></div>

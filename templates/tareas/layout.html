@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends ('deposito/base.html' if deposito_portal is defined else 'base.html') %}
 {% block title %}Tareas diarias{% endblock %}
 {% block extra_head %}{{ super() }}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/vacios.css') }}">

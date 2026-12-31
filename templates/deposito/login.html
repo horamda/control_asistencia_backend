@@ -1,0 +1,12 @@
+{% extends 'deposito/base.html' %}
+{% block title %}Ingresar{% endblock %}
+{% block content %}
+<form method="post" class="deposito-login">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<p class="deposito-eyebrow">PORTAL DE DEPÓSITO</p><h1>Bienvenido</h1><p>Ingresá con tu usuario habilitado para supervisar el depósito.</p>
+<label for="username">Usuario</label><input id="username" name="username" autocomplete="username" required autofocus>
+<label for="password">Contraseña</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+{% if error %}<p role="alert" class="errors">{{ error }}</p>{% endif %}
+<button class="btn" type="submit">Ingresar al depósito</button>
+</form>
+{% endblock %}

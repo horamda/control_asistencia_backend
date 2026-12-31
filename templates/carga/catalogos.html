@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends ('deposito/base.html' if deposito_portal is defined else 'base.html') %}
 {% block title %}Camiones y horarios{% endblock %}
 {% block content %}<div class="content-stack">
 

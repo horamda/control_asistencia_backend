@@ -1,0 +1,11 @@
+{% extends 'deposito/base.html' %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+<section class="deposito-welcome"><p class="deposito-eyebrow">PORTAL DE DEPÓSITO</p><h1>Organizá el trabajo de tu equipo</h1><p>Planificación, seguimiento y aprobación en un solo lugar.</p></section>
+<div class="deposito-grid">
+{% for code, label, description, endpoint in deposito_modules %}{% if can_web(code) %}
+<a class="deposito-card" href="{{ url_for(endpoint) }}"><span class="deposito-eyebrow">{{ '%02d'|format(loop.index) }}</span><h2>{{ label }}</h2><p>{{ description }}</p><strong>Ingresar →</strong></a>
+{% endif %}{% endfor %}
+</div>
+<section class="deposito-note"><h2>Productividad de vacíos</h2><p>Consultá el indicador de <strong>pallets por hora</strong> y las aprobaciones pendientes en Clasificación de vacíos.</p></section>
+{% endblock %}

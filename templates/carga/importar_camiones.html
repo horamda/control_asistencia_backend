@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends ('deposito/base.html' if deposito_portal is defined else 'base.html') %}
 {% block title %}Importar camiones{% endblock %}
 {% block content %}<div class="content-stack">
 <div class="section-head"><div><div class="section-kicker">Validación de carga</div><h2>Importar camiones</h2><p class="module-intro">Cargue varios vehículos desde un CSV y revise el resultado antes de guardarlo.</p></div><a class="btn btn-secondary" href="{{ url_for('carga_web.catalogs', empresa_id=empresa_id) }}#camiones">Volver a camiones</a></div>

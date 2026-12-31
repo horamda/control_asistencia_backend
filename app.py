@@ -76,6 +76,7 @@ from web.reintegros.reintegro_routes import reintegros_web_bp
 from routes.seguridad_routes import seguridad_mobile_bp
 from web.seguridad.seguridad_routes import seguridad_web_bp
 from web.carga.carga_routes import carga_web_bp
+from web.deposito.routes import deposito_bp
 from web.panel_notifications_routes import panel_notifications_bp
 from web.rendimiento.rendimiento_routes import rendimiento_bp
 from web.reuniones.routes import web as reuniones_web_bp, mobile as reuniones_mobile_bp
@@ -114,6 +115,7 @@ API_BLUEPRINT_NAMES = frozenset(bp.name for bp in API_BLUEPRINTS)
 
 # Orden de registro: Flask resuelve reglas duplicadas por orden de alta.
 BLUEPRINTS = (
+    deposito_bp,
     tareas_mobile_bp,
     tareas_web_bp,
     vacios_mobile_bp,
@@ -448,6 +450,20 @@ def create_app():
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
     app.config.update(_build_security_config())
+    portal = os.getenv("APP_PORTAL", "admin").strip().lower()
+    if portal not in {"admin", "deposito"}:
+        raise AppConfigError("APP_PORTAL debe ser admin o deposito")
+    app.config["APP_PORTAL"] = portal
+    portal_url = os.getenv("PORTAL_DEPOSITO_URL", "").strip().rstrip("/")
+    if portal_url:
+        from urllib.parse import urlsplit
+        parsed = urlsplit(portal_url)
+        if parsed.scheme != "https" or not parsed.netloc or parsed.query or parsed.fragment or parsed.username or parsed.path:
+            raise AppConfigError("PORTAL_DEPOSITO_URL debe ser una URL HTTPS sin credenciales, query ni fragmento")
+    app.config["PORTAL_DEPOSITO_URL"] = portal_url
+    if portal == "deposito":
+        app.config["SESSION_COOKIE_NAME"] = "fichaya_deposito_session"
+        app.config["SESSION_COOKIE_DOMAIN"] = None
     from utils.static_assets import init_static_assets
     init_static_assets(app)
     app.config["RATELIMIT_STORAGE_URI"] = os.getenv("RATELIMIT_STORAGE_URI") or "memory://"
@@ -526,8 +542,19 @@ def create_app():
     csrf = CSRFProtect(app)
     for blueprint in API_BLUEPRINTS:
         csrf.exempt(blueprint)
-    for blueprint in BLUEPRINTS:
+    selected_blueprints = (deposito_bp, web_auth_bp, tareas_web_bp, vacios_web_bp, carga_web_bp) if portal == "deposito" else BLUEPRINTS
+    for blueprint in selected_blueprints:
         app.register_blueprint(blueprint)
+
+    @app.before_request
+    def warehouse_external_navigation():
+        # Never forward POST bodies (or CSRF tokens) to another origin.
+        if portal == "admin" and portal_url and request.blueprint in {"deposito", "tareas_web", "vacios_web", "carga_web"}:
+            if request.method in {"GET", "HEAD"}:
+                suffix = request.full_path.rstrip("?")
+                return redirect(portal_url + suffix, code=302)
+            from flask import abort
+            abort(409, description="Esta operación se realiza desde el Portal de Depósito.")
 
     from services.panel_export_service import build_export_toolbar, wrap_exportable_views
     wrap_exportable_views(app)
@@ -537,7 +564,7 @@ def create_app():
         request_metrics.start_flusher()
 
     # Scheduler de trivia (solo en entornos no-test y cuando se usa gunicorn/run)
-    if _app_env() not in {"test", "testing"} and _parse_bool_env("SCHEDULER_IN_WEB", default=False):
+    if _app_env() not in {"test", "testing"} and portal != "deposito" and _parse_bool_env("SCHEDULER_IN_WEB", default=False):
         from utils.trivia_scheduler import init_trivia_scheduler
         init_trivia_scheduler(app)
         from utils.reintegro_scheduler import init_reintegro_scheduler
