@@ -1,0 +1,13 @@
+# Asistencia del día
+
+Acceso en Asistencia → Asistencia del día · En vivo, también desde el listado y la planilla diaria. Ruta `/asistencias/en-vivo`; datos `/asistencias/en-vivo/datos`.
+
+Solo personal actualmente activo de la empresa autorizada. Incluye personal con o sin control de asistencia, según lo solicitado. El administrador puede seleccionar empresa; otros usuarios permanecen en su empresa. Ambos endpoints exigen permiso `asistencias/ver`.
+
+La grilla separa quienes registraron al menos un ingreso hoy de quienes aún no tienen ingreso. Dentro de cada sección se ordena por apellido y nombre. No es un indicador de presencia física actual: una salida posterior no borra el ingreso del día. Las tarjetas usan personas únicas, no cantidad de marcas. El denominador incluye todo el personal activo filtrado, sin descontar francos, licencias ni vacaciones. Cero personas muestra 0/0 y 0 %, sin división por cero.
+
+Se usa la vista canónica `asistencia_marcas_reporte`, incluyendo sus registros manuales/históricos de respaldo. Varios ingresos cuentan una sola vez; se muestra el primero. Solo egresos o marcas de otro día no cuentan. La fecha se calcula en Argentina en cada consulta y cambia automáticamente a medianoche.
+
+Actualización automática cada 5 segundos mientras la pestaña esté visible, más actualización al cambiar filtros, volver a la pestaña o recuperar conexión. No se mantienen conexiones largas ni se requieren servicios adicionales. Se cancelan peticiones reemplazadas y se descartan respuestas antiguas. Ante un fallo se advierte que los datos no están actualizados; al vencer la sesión se vacía la grilla y se detiene la consulta. HTML y JSON usan `Cache-Control: private, no-store`.
+
+Sin migraciones ni cambios a las fichadas. Pruebas: `tests/test_asistencia_vivo.py`; comprobación de navegador para ingreso nuevo, porcentajes, cambio de sección, conexión, sesión y anchos de escritorio/celular.

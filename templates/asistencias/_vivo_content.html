@@ -1,0 +1,15 @@
+<p class="av-date">Hoy · {{ fecha }} · Hora de Argentina</p>
+<div class="av-cards">
+  <article class="av-card av-success"><h3>Ingresaron / personal activo</h3><strong>{{ resumen.ingresaron }}/{{ resumen.total }} <span>· {{ '%g'|format(resumen.porcentaje) }} %</span></strong><p>Al menos un ingreso registrado hoy</p></article>
+  <article class="av-card av-pending"><h3>Pendientes de ingreso</h3><strong>{{ resumen.pendientes }}</strong><p>Sin ingreso registrado hoy</p></article>
+  <article class="av-card"><h3>Personal activo</h3><strong>{{ resumen.total }}</strong><p>Según la sucursal y el sector seleccionados</p></article>
+</div>
+{% if grupos %}<details class="av-groups" open><summary>Por sucursal y sector</summary><div class="av-cards">{% for group in grupos %}<article class="av-card"><h3>{{ group.sucursal }} · {{ group.sector }}</h3><strong>{{ group.ingresaron }}/{{ group.total }} <span>· {{ '%g'|format(group.porcentaje) }} %</span></strong><progress max="{{ group.total }}" value="{{ group.ingresaron }}" aria-label="Porcentaje de ingresos de {{ group.sucursal }}, {{ group.sector }}"></progress></article>{% endfor %}</div></details>{% endif %}
+{% for title,people,entered in [('Ingresaron',ingresaron,true),('Pendientes de ingreso',pendientes,false)] %}
+<section class="av-section {{ 'av-entered' if entered else 'av-waiting' }}"><h3>{{ title }} <span>{{ people|length }}</span></h3>
+<div class="av-table-wrap"><table><thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>Sucursal</th><th>Sector</th><th>Ingreso</th></tr></thead><tbody>
+{% for person in people %}<tr><td>{{ person.legajo or '—' }}</td><td><strong>{{ person.apellido }} {{ person.nombre }}</strong></td><td>{{ person.sucursal }}</td><td>{{ person.sector }}</td><td>{% if entered %}<span class="av-badge">✓ Ingresó</span> <time>{{ person.ingreso }}</time>{% else %}<span class="av-not-entered">Sin ingreso</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="av-empty">{{ 'Todavía no hay ingresos registrados.' if entered else 'No hay personas pendientes de ingreso.' }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endfor %}
+<p class="av-note">“Pendiente de ingreso” no implica una ausencia: esta vista no descuenta francos, vacaciones ni licencias. El porcentaje usa todo el personal activo de los filtros seleccionados.</p>

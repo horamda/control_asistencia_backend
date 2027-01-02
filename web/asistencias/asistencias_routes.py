@@ -23,7 +23,7 @@ from repositories.vacaciones_repository import get_periodos_aprobados_export as 
 from utils.asistencia import generar_ausentes, generar_ausentes_rango, get_horario_esperado, validar_asistencia
 from services.asistencia_manual_service import save_manual, change_mark, delete_manual, insert_break, day_editor, save_day_editor
 from utils.audit import log_audit
-from web.auth.decorators import has_role, role_required
+from web.auth.decorators import has_role, role_required, permission_required
 from services.export_excel_service import generar_historial_marcas_excel, generar_planilla_fichadas_excel
 from services.asistencia_reporte_service import build_asistencia_reporte_csv
 from repositories.justificacion_repository import get_page as get_justificaciones_page
@@ -1477,3 +1477,47 @@ def llegadas_tarde_excel():
     return Response(tarde.excel(datos),
                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+@asistencias_bp.get('/en-vivo')
+@permission_required('asistencias', 'ver')
+def vivo():
+    from services.asistencia_vivo_service import snapshot
+    company, companies = _vivo_scope()
+    branch, sector = _vivo_filters()
+    data = snapshot(company, branch, sector)
+    response = current_app.make_response(render_template('asistencias/vivo.html', empresa_id=company,
+        empresas=companies, sucursal_id=branch, sector_id=sector, **data))
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
+def _vivo_scope():
+    from web.carga.carga_routes import scope
+    from services.carga_service import CargaError
+    try:
+        return scope()
+    except CargaError as error:
+        abort(400, str(error))
+
+
+def _vivo_filters():
+    result = []
+    for key in ('sucursal_id', 'sector_id'):
+        raw = request.args.get(key, '')
+        if raw and (not raw.isdecimal() or len(raw)>10):
+            abort(400, 'Filtro inválido.')
+        result.append(int(raw) if raw else None)
+    return result
+
+
+@asistencias_bp.get('/en-vivo/datos')
+@permission_required('asistencias', 'ver')
+def vivo_datos():
+    from services.asistencia_vivo_service import snapshot
+    company, _ = _vivo_scope()
+    data = snapshot(company, *_vivo_filters())
+    response = jsonify(html=render_template('asistencias/_vivo_content.html', **data),
+        fecha=data['fecha'], actualizado=data['actualizado'], sucursales=data['sucursales'], sectores=data['sectores'])
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
