@@ -29,13 +29,14 @@ def coverage(rows):
 
 
 def snapshot(company, branch=None, sector=None):
+    selected_sectors = set(sector) if isinstance(sector, (list, tuple, set)) else ({sector} if sector is not None else set())
     now = now_local()
     all_people = employees(company, now.date())
     branches = {r['sucursal_id'] or 0:r['sucursal'] for r in all_people}
     sectors = {r['sector_id'] or 0:r['sector'] for r in all_people
                if branch is None or (r['sucursal_id'] or 0)==branch}
     rows = [r for r in all_people if (branch is None or (r['sucursal_id'] or 0)==branch)
-            and (sector is None or (r['sector_id'] or 0)==sector)]
+            and (not selected_sectors or (r['sector_id'] or 0) in selected_sectors)]
     grouped = defaultdict(list)
     for row in rows:
         grouped[(row['sucursal_id'],row['sector_id'])].append(row)

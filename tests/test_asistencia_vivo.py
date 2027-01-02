@@ -53,6 +53,11 @@ def test_active_scope_duplicates_midnight_and_departures(database):
     assert filtered['resumen']['porcentaje']==50 and filtered['resumen']['total']==2
     assert service.snapshot(1,0,0)['resumen']['porcentaje']==100
     assert service.snapshot(1,3)['resumen']['total']==0
+    combined=service.snapshot(1,sector=[1,2,1])
+    assert combined['resumen']==dict(total=3,ingresaron=1,pendientes=2,porcentaje=33.3)
+    assert service.snapshot(1,1,[1,2])['resumen']['total']==2
+    assert service.snapshot(1,sector=[])['resumen']['total']==4
+    assert service.snapshot(1,sector=[0,1])['resumen']['ingresaron']==2
 
 
 def test_refresh_arrival_correction_inactivation_and_midnight(database,monkeypatch):
@@ -87,5 +92,11 @@ def test_routes_permissions_tenant_scope_no_cache_and_escaped_names(database,mon
         assert '&lt;script&gt;' in text and '<script>alert' not in text
         assert 'Otra Empresa' not in text
     assert client.get('/asistencias/en-vivo/datos?sucursal_id=abc').status_code==400
+    combined=client.get('/asistencias/en-vivo/datos?sector_id=1&sector_id=2')
+    assert combined.status_code==200 and '1/3' in combined.json['html']
+    assert 'Sin Sector' not in combined.json['html']
+    page=client.get('/asistencias/en-vivo?sector_id=1&sector_id=2')
+    assert 'value="1" checked' in page.text and 'value="2" checked' in page.text
+    assert client.get('/asistencias/en-vivo/datos?sector_id=1&sector_id=abc').status_code==400
     monkeypatch.setattr(auth,'get_user_permissions',lambda uid:{'asistencias':{'ver':False}})
     assert client.get('/asistencias/en-vivo/datos').status_code==403

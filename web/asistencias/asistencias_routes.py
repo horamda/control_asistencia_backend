@@ -1487,7 +1487,7 @@ def vivo():
     branch, sector = _vivo_filters()
     data = snapshot(company, branch, sector)
     response = current_app.make_response(render_template('asistencias/vivo.html', empresa_id=company,
-        empresas=companies, sucursal_id=branch, sector_id=sector, **data))
+        empresas=companies, sucursal_id=branch, sector_ids=sector, **data))
     response.headers['Cache-Control'] = 'private, no-store'
     return response
 
@@ -1504,10 +1504,16 @@ def _vivo_scope():
 def _vivo_filters():
     result = []
     for key in ('sucursal_id', 'sector_id'):
-        raw = request.args.get(key, '')
-        if raw and (not raw.isdecimal() or len(raw)>10):
-            abort(400, 'Filtro inválido.')
-        result.append(int(raw) if raw else None)
+        values = request.args.getlist(key)
+        if len(values)>200:
+            abort(400, 'Demasiados filtros.')
+        parsed = []
+        for raw in values:
+            if raw and (not raw.isdecimal() or len(raw)>10):
+                abort(400, 'Filtro inválido.')
+            if raw:
+                parsed.append(int(raw))
+        result.append(list(dict.fromkeys(parsed)) if key=='sector_id' else (parsed[0] if parsed else None))
     return result
 
 
