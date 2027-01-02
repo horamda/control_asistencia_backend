@@ -2,9 +2,9 @@
 
 Acceso en Asistencia → Asistencia del día · En vivo, también desde el listado y la planilla diaria. Ruta `/asistencias/en-vivo`; datos `/asistencias/en-vivo/datos`.
 
-Solo personal actualmente activo de la empresa autorizada. Incluye personal con o sin control de asistencia, según lo solicitado. El administrador puede seleccionar empresa; otros usuarios permanecen en su empresa. Ambos endpoints exigen permiso `asistencias/ver`.
+Solo personal actualmente activo de la empresa autorizada. Incluye únicamente personal con `COALESCE(requiere_control_asistencia,1)=1`. Los empleados con “Controla asistencia” desmarcado siguen activos, pero no aparecen en ninguna sección ni cuentan en los indicadores o grupos, incluso si ficharon. El administrador puede seleccionar empresa; otros usuarios permanecen en su empresa. Ambos endpoints exigen permiso `asistencias/ver`.
 
-La grilla separa quienes registraron al menos un ingreso hoy de quienes aún no tienen ingreso. Dentro de cada sección se ordena por apellido y nombre. No es un indicador de presencia física actual: una salida posterior no borra el ingreso del día. Las tarjetas usan personas únicas, no cantidad de marcas. El denominador incluye todo el personal activo filtrado, sin descontar francos, licencias ni vacaciones. Cero personas muestra 0/0 y 0 %, sin división por cero.
+La grilla separa quienes registraron al menos un ingreso hoy de quienes aún no tienen ingreso. Dentro de cada sección se ordena por apellido y nombre. No es un indicador de presencia física actual: una salida posterior no borra el ingreso del día. Las tarjetas usan personas únicas, no cantidad de marcas. El denominador incluye el personal activo filtrado sujeto a control, sin descontar francos, licencias ni vacaciones. Cero personas muestra 0/0 y 0 %, sin división por cero.
 
 Se usa la vista canónica `asistencia_marcas_reporte`, incluyendo sus registros manuales/históricos de respaldo. Varios ingresos cuentan una sola vez; se muestra el primero. Solo egresos o marcas de otro día no cuentan. La fecha se calcula en Argentina en cada consulta y cambia automáticamente a medianoche.
 

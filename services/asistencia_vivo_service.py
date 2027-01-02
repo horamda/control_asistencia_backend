@@ -17,7 +17,7 @@ def employees(company, day):
                 WHERE empresa_id=%s AND fecha=%s AND accion='ingreso' AND hora IS NOT NULL
                 GROUP BY empleado_id
             ) i ON i.empleado_id=e.id
-            WHERE e.empresa_id=%s AND e.activo=1
+            WHERE e.empresa_id=%s AND e.activo=1 AND COALESCE(e.requiere_control_asistencia,1)=1
             ORDER BY TRIM(e.apellido),TRIM(e.nombre),e.id''', (company,day,company))
 
 

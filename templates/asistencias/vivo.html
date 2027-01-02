@@ -3,7 +3,7 @@
 {% block extra_head %}{{ super() }}<link rel="stylesheet" href="{{ url_for('static',filename='css/asistencia-vivo.css') }}">{% endblock %}
 {% block content %}
 <div class="content-stack av-page" id="asistencia-vivo" data-url="{{ url_for('asistencias.vivo_datos') }}">
-  <header class="section-head"><div><div class="section-kicker">Asistencia · En vivo</div><h2>Asistencia del día</h2><p>Personal activo que registró al menos un ingreso hoy. Quienes ya salieron siguen figurando como ingresados.</p></div><a class="btn btn-secondary" href="{{ url_for('asistencias.planilla',empresa_id=empresa_id) }}">Planilla diaria</a></header>
+  <header class="section-head"><div><div class="section-kicker">Asistencia · En vivo</div><h2>Asistencia del día</h2><p>Personal activo sujeto a control de asistencia que registró al menos un ingreso hoy. Quienes ya salieron siguen figurando como ingresados.</p></div><a class="btn btn-secondary" href="{{ url_for('asistencias.planilla',empresa_id=empresa_id) }}">Planilla diaria</a></header>
   <form method="get" id="av-filters" class="av-filters">
     {% if empresas %}<label>Empresa<select name="empresa_id" id="av-company">{% for e in empresas %}<option value="{{ e.id }}" {% if e.id==empresa_id %}selected{% endif %}>{{ e.razon_social }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="empresa_id" value="{{ empresa_id }}">{% endif %}
     <label>Sucursal<select name="sucursal_id" id="av-branch"><option value="">Todas</option>{% for id,name in sucursales %}<option value="{{ id }}" {% if id==sucursal_id %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>

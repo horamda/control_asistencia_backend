@@ -31,6 +31,7 @@ def database(monkeypatch):
             (1,3,'2027-01-01','09:00:00','ingreso'),(1,4,'2027-01-02','08:00:00','ingreso'),
             (2,5,'2027-01-02','08:00:00','ingreso'),(1,6,'2027-01-02','00:00:00','ingreso');
     ''')
+    db.execute('ALTER TABLE empleados ADD COLUMN requiere_control_asistencia INTEGER DEFAULT 1')
     class Cursor:
         def execute(self,sql,args=()): self.result=db.execute(sql.replace('%s','?'),tuple(str(a) if hasattr(a,'isoformat') else a for a in args))
         def fetchall(self): return [dict(row) for row in self.result.fetchall()]
@@ -70,6 +71,20 @@ def test_refresh_arrival_correction_inactivation_and_midnight(database,monkeypat
     monkeypatch.setattr(service,'now_local',lambda:datetime(2027,1,3,0,0,1))
     assert service.snapshot(1)['resumen']['ingresaron']==0
     assert service.snapshot(1)['fecha']=='2027-01-03'
+
+
+def test_exempt_personnel_excluded_from_both_lists_groups_and_denominator(database):
+    # Exclude an employee who entered and another who did not; keep both active.
+    database.execute('UPDATE empleados SET requiere_control_asistencia=0 WHERE id IN (1,2)')
+    data=service.snapshot(1)
+    assert data['resumen']==dict(total=2,ingresaron=1,pendientes=1,porcentaje=50)
+    assert [r['id'] for r in data['ingresaron']]==[6]
+    assert [r['id'] for r in data['pendientes']]==[3]
+    assert service.snapshot(1,1,[1])['resumen']==dict(total=0,ingresaron=0,pendientes=0,porcentaje=0)
+    assert sum(group['total'] for group in data['grupos'])==2
+    assert database.execute('SELECT SUM(activo) FROM empleados WHERE id IN (1,2)').fetchone()[0]==2
+    database.execute('UPDATE empleados SET requiere_control_asistencia=NULL WHERE id=2')
+    assert service.snapshot(1)['resumen']['total']==3
 
 
 def test_routes_permissions_tenant_scope_no_cache_and_escaped_names(database,monkeypatch):
