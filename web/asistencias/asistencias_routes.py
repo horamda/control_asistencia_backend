@@ -382,7 +382,7 @@ def _validate(form):
     fecha = (form.get("fecha") or "").strip()
     hora_entrada = (form.get("hora_entrada") or "").strip()
     hora_salida = (form.get("hora_salida") or "").strip()
-    extra_errors, _ = validar_asistencia(empleado_id, fecha, hora_entrada, hora_salida)
+    extra_errors, _ = validar_asistencia(empleado_id, fecha, hora_entrada, hora_salida, manual=True)
     errors.extend(extra_errors)
     return errors
 

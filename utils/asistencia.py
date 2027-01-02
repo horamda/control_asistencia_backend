@@ -197,10 +197,21 @@ def es_rango_egreso(hora, esperado, margen_min=60):
     return distancia_egreso <= margen_min and distancia_egreso < distancia_ingreso
 
 
-def validar_asistencia(empleado_id: int | None, fecha_str: str, hora_entrada: str | None, hora_salida: str | None):
+def validar_asistencia(empleado_id: int | None, fecha_str: str, hora_entrada: str | None, hora_salida: str | None, *, manual=False):
     errors = []
     if not empleado_id or not fecha_str:
         return errors, None
+
+    if manual:
+        try:
+            _parse_iso_date(fecha_str)
+        except (ValueError, TypeError):
+            return ['Fecha invalida.'], None
+        for hour, label in ((hora_entrada, 'entrada'), (hora_salida, 'salida')):
+            if hour and _to_minutes(hour) is None:
+                errors.append(f'Hora de {label} invalida.')
+        if errors:
+            return errors, None
 
     try:
         esperado = get_horario_esperado(empleado_id, fecha_str)
@@ -209,7 +220,8 @@ def validar_asistencia(empleado_id: int | None, fecha_str: str, hora_entrada: st
         return errors, None
 
     if not esperado:
-        errors.append("Empleado sin horario asignado para esa fecha.")
+        if not manual:
+            errors.append("Empleado sin horario asignado para esa fecha.")
         return errors, None
 
     bloques = esperado.get("bloques") or []
@@ -219,7 +231,7 @@ def validar_asistencia(empleado_id: int | None, fecha_str: str, hora_entrada: st
     entrada_min = _to_minutes(hora_entrada)
     salida_min = _to_minutes(hora_salida)
 
-    if bloques:
+    if bloques and not manual:
         if entrada_min is not None:
             ok, _, _ = _is_within_blocks(bloques, entrada_min)
             if not ok:

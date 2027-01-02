@@ -22,6 +22,22 @@ def _login_session(client):
         sess["user_id"] = 99
 
 
+def test_nuevo_acepta_ingreso_manual_sin_horario(monkeypatch):
+    import utils.asistencia as rules
+    client = _build_client(monkeypatch)
+    _login_session(client)
+    monkeypatch.setattr(auth_decorators, 'has_role', lambda *args: True)
+    monkeypatch.setattr(asistencias_routes, 'get_empleados', lambda **kwargs: [])
+    monkeypatch.setattr(rules, 'get_horario_esperado', lambda *args: None)
+    saved = []
+    monkeypatch.setattr(asistencias_routes, 'save_manual', lambda data, **kwargs: saved.append(dict(data)) or 123)
+    response = client.post('/asistencias/nuevo', data=dict(empleado_id='100', fecha='2027-01-02', hora_entrada='08:30', hora_salida='', metodo_entrada='manual'))
+    assert response.status_code == 302
+    assert saved[0]['hora_entrada'] == '08:30' and saved[0]['estado'] == 'ok'
+    invalid = client.post('/asistencias/nuevo', data=dict(empleado_id='100', fecha='2027-01-02', hora_entrada='25:30'))
+    assert 'Hora de entrada invalida.' in invalid.text and len(saved) == 1
+
+
 def test_asistencias_get_ok(monkeypatch):
     client = _build_client(monkeypatch)
     _login_session(client)
@@ -1002,7 +1018,7 @@ def test_summary_edit_reports_ambiguous_marks_without_saving(monkeypatch):
     monkeypatch.setattr(asistencias_routes,'get_by_id',lambda aid:{'id':aid,'empleado_id':100,'fecha':'2026-09-18'})
     monkeypatch.setattr(asistencias_routes,'get_empleados',lambda **kw:[])
     monkeypatch.setattr(asistencias_routes,'_validate',lambda form:[])
-    monkeypatch.setattr(asistencias_routes,'validar_asistencia',lambda *a:([],'ok'))
+    monkeypatch.setattr(asistencias_routes,'validar_asistencia',lambda *a,**kw:([],'ok'))
     def reject(*a,**kw):raise ValueError('Corregi la marca concreta desde la planilla diaria.')
     monkeypatch.setattr(asistencias_routes,'save_manual',reject)
     response=client.post('/asistencias/editar/1',data={'empleado_id':'100','fecha':'2026-09-18','hora_entrada':'08:00'})

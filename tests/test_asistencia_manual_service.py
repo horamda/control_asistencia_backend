@@ -67,6 +67,28 @@ def test_manual_create_and_report_consistency(attendance_db):
     assert db.execute('SELECT COUNT(*) FROM asistencia_correcciones').fetchone()[0]==1
 
 
+def test_manual_entry_without_schedule_is_recorded_and_audited(attendance_db,monkeypatch):
+    db,_=attendance_db
+    monkeypatch.setattr(rules,'get_horario_esperado',lambda *a:None)
+    errors,_=rules.validar_asistencia(10,'2027-01-02','08:30','')
+    assert errors  # Default validation for other callers remains strict.
+    aid=service.save_manual(payload(fecha='2027-01-02',hora_entrada='08:30',hora_salida=''),actor=99)
+    assert summaries.get_by_id(aid)['estado']=='ok'
+    row=db.execute('SELECT hora,accion,metodo FROM asistencia_marcas').fetchone()
+    assert tuple(row)==('08:30','ingreso','manual')
+    assert db.execute('SELECT usuario_id FROM asistencia_correcciones').fetchone()[0]==99
+
+
+def test_manual_outside_schedule_allowed_but_invalid_times_rejected(attendance_db,monkeypatch):
+    aid=service.save_manual(payload(hora_entrada='06:30',hora_salida=''),actor=99)
+    assert summaries.get_by_id(aid)['hora_entrada']=='06:30'
+    monkeypatch.setattr(rules,'get_horario_esperado',lambda *a:None)
+    with pytest.raises(ValueError,match='invalida'):
+        service.save_manual(payload(fecha='2027-01-02',hora_entrada='25:30',hora_salida=''))
+    with pytest.raises(ValueError,match='invalida'):
+        service.save_manual(payload(fecha='2027-02-31',hora_entrada='08:30',hora_salida=''))
+
+
 def test_manual_edit_recalculates_state_and_keeps_mark_id(attendance_db):
     db,_=attendance_db
     aid=service.save_manual(payload(hora_entrada='09:00'))

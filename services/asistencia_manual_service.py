@@ -50,7 +50,9 @@ def save_manual(data, *, asistencia_id=None, actor=None):
         if cur.fetchone():
             raise ValueError('Ya existe otra asistencia para esa persona y fecha. Edita el registro existente.')
         payload=dict(data)
-        _,state=validar_asistencia(payload['empleado_id'],payload['fecha'],payload.get('hora_entrada'),payload.get('hora_salida'))
+        errors,state=validar_asistencia(payload['empleado_id'],payload['fecha'],payload.get('hora_entrada'),payload.get('hora_salida'),manual=True)
+        if errors:
+            raise ValueError(' '.join(errors))
         payload['estado']=state or ('ok' if payload.get('hora_entrada') or payload.get('hora_salida') else 'ausente')
         for side in ('entrada','salida'):
             if not before:
